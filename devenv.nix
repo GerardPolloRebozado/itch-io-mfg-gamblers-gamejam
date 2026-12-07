@@ -24,6 +24,7 @@ in
       pkg-config
       emscripten
       mingw.buildPackages.gcc
+      zip
       clang-tools
     ]
     ++ runtimeLibs;
