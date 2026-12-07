@@ -73,3 +73,6 @@ Testing/
 devenv.lock.bak
 .direnv/
 .pre-commit-config.yaml
+
+# Python
+__pycache__/
