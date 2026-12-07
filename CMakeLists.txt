@@ -61,6 +61,7 @@ endif()
 set(ASSETS_DIR ${CMAKE_SOURCE_DIR}/assets)
 
 if(EMSCRIPTEN)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE PLATFORM_WEB)
   set_target_properties(${PROJECT_NAME} PROPERTIES
         OUTPUT_NAME "index"
         SUFFIX ".html"
