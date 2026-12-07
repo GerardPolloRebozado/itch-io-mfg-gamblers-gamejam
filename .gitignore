@@ -66,3 +66,10 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Nix / devenv / direnv
+.devenv/
+.devenv.flake.nix
+devenv.lock.bak
+.direnv/
+.pre-commit-config.yaml
