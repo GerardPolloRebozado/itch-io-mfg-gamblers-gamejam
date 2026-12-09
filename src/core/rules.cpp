@@ -129,4 +129,146 @@ std::vector<Event> Engine::TakeEvents() {
   out.swap(events_);
   return out;
 }
+
+int Engine::Draw() {
+  if (deck_.empty()) {
+    deck_.swap(discard_);
+    std::shuffle(deck_.begin(), deck_.end(), rng_);
+    Emit(Ev::Reshuffle);
+  }
+  if (deck_.empty())
+    return -1;
+  int c = deck_.back();
+  deck_.pop_back();
+  return c;
+}
+
+void Engine::AddCard(int p, int card) {
+  players_[p].crew.push_back(card);
+  Emit(Ev::AddToCrew, p, card);
+}
+
+void Engine::DiscardCrew(int p) {
+  for (int c : players_[p].crew)
+    discard_.push_back(c);
+  players_[p].crew.clear();
+}
+
+void Engine::Flip() {
+  if (phase_ != Phase::Turn && phase_ != Phase::ForcedFlip)
+    return;
+  if (phase_ == Phase::ForcedFlip)
+    --forcedLeft_;
+  int c = Draw();
+  if (c < 0) {
+    StashPlayer(actor_);
+    EndTurn();
+    return;
+  }
+  revealed_ = c;
+  Emit(Ev::Flip, actor_, c);
+
+  if (RaiseAlarm(1))
+    return;
+  phase_ = Phase::Reveal;
+}
+
+bool Engine::RaiseAlarm(int amount) {
+  int oldMult = multiplier();
+  notches_ += amount;
+  Emit(Ev::AlarmTick, -1, -1, -1, notches_);
+  if (alarmLevel() >= kAlarmMax) {
+    if (revealed_ >= 0)
+      discard_.push_back(revealed_);
+    revealed_ = -1;
+    Emit(Ev::Blowout);
+    for (int i = 0; i < kPlayers; ++i) {
+      if (players_[i].state == PState::Active) {
+        players_[i].state = PState::Wiped;
+        Emit(Ev::Wiped, i);
+        DiscardCrew(i);
+      }
+    }
+    forcedLeft_ = 0;
+    EndRound();
+    return true;
+  }
+  if (multiplier() != oldMult)
+    Emit(Ev::MultUp, -1, -1, -1, multiplier());
+  return false;
+}
+
+void Engine::Resolve() {
+  if (phase_ != Phase::Reveal)
+    return;
+  const int p = actor_;
+  const int c = revealed_;
+  const int kind = kinds_[c];
+  auto &pl = players_[p];
+
+  if (IsHamster(kind)) {
+    if (HasKind(p, kind)) {
+      auto spare = std::find_if(pl.crew.begin(), pl.crew.end(),
+                                [&](int id) { return kinds_[id] == kSpare; });
+      if (spare != pl.crew.end()) {
+        int sid = *spare;
+        pl.crew.erase(spare);
+        discard_.push_back(sid);
+        discard_.push_back(c);
+        revealed_ = -1;
+        Emit(Ev::SpareSaved, p, c, sid);
+      } else {
+        revealed_ = -1;
+        Emit(Ev::Bust, p, c);
+        discard_.push_back(c);
+        DiscardCrew(p);
+        pl.state = PState::Busted;
+        forcedLeft_ = 0;
+        if (RaiseAlarm(kBustNoise))
+          return;
+      }
+      AfterResolution();
+      return;
+    }
+    swipeOptions_.clear();
+    for (int i = 0; i < kPlayers; ++i)
+      if (i != p && players_[i].state == PState::Stashed && HasKind(i, kind))
+        swipeOptions_.push_back(i);
+    if (!swipeOptions_.empty()) {
+      phase_ = Phase::ChooseSwipe;
+      return;
+    }
+    revealed_ = -1;
+    AddCard(p, c);
+    AfterResolution();
+    return;
+  }
+
+  if (kind == kSpare) {
+    revealed_ = -1;
+    AddCard(p, c);
+    AfterResolution();
+    return;
+  }
+  if (kind == kLullaby) {
+    revealed_ = -1;
+    discard_.push_back(c);
+    int oldMult = multiplier();
+    notches_ = std::max(0, notches_ - kLullabyLevels * kNotchesPerLevel);
+    Emit(Ev::Lullaby, p, c, -1, notches_);
+    if (multiplier() != oldMult)
+      Emit(Ev::MultUp, -1, -1, -1, multiplier());
+    AfterResolution();
+    return;
+  }
+  targetOptions_.clear();
+  for (int i = 0; i < kPlayers; ++i)
+    if (i != p && players_[i].state == PState::Active)
+      targetOptions_.push_back(i);
+  if (targetOptions_.empty())
+    targetOptions_.push_back(p);
+  phase_ = Phase::ChooseTarget;
+  if (targetOptions_.size() == 1)
+    ChooseTarget(targetOptions_[0]);
+}
 }
