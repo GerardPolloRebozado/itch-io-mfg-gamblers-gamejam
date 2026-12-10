@@ -149,4 +149,141 @@ void MusicUpdate(float dt, float intensity, bool blowout) {
         SeekMusicStream(gStems[i], t0);
   }
 }
+
+void SetMuted(bool m) { gMuted = m; }
+bool Muted() { return gMuted; }
+
+Vector2 Mouse() { return gMouse; }
+void SetMouse(Vector2 m) { gMouse = m; }
+bool Hover(Rectangle r) { return CheckCollisionPointRec(gMouse, r); }
+bool Clicked(Rectangle r) {
+  return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && Hover(r);
+}
+bool ClickedAnywhere() { return IsMouseButtonPressed(MOUSE_BUTTON_LEFT); }
+void SetWantsHand(bool v) { gWantsHand = v; }
+bool WantsHand() { return gWantsHand; }
+
+void Sprite(Rectangle src, float x, float y, Color tint, bool flipX) {
+  Rectangle s = src;
+  if (flipX)
+    s.width = -s.width;
+  DrawTextureRec(gAtlas, s, {std::round(x), std::round(y)}, tint);
+}
+
+void SpriteSquash(Rectangle src, float cx, float bottom, float sx, float sy,
+                  Color tint) {
+  float w = std::round(src.width * sx);
+  float h = std::round(src.height * sy);
+  Rectangle dst{std::round(cx - w / 2), std::round(bottom - h), w, h};
+  DrawTexturePro(gAtlas, src, dst, {0, 0}, 0.0f, tint);
+}
+
+void SpriteScaled(Rectangle src, Rectangle dst, Color tint) {
+  dst.x = std::round(dst.x);
+  dst.y = std::round(dst.y);
+  dst.width = std::round(dst.width);
+  dst.height = std::round(dst.height);
+  DrawTexturePro(gAtlas, src, dst, {0, 0}, 0.0f, tint);
+}
+
+int TextHeight(Fnt f) {
+  return f == Fnt::Tiny ? spr::TINY_H : (f == Fnt::Big ? spr::BIG_H : 17);
+}
+
+int TextWidth(std::string_view s, Fnt f) {
+  int w = 0;
+  for (char ch : s) {
+    char c = Normalize(ch, f);
+    if (c == ' ') {
+      w += SpaceWidth(f);
+      continue;
+    }
+    Glyph g = GlyphOf(f, c);
+    if (g.w)
+      w += g.w + Advance(f);
+  }
+  return std::max(0, w - Advance(f));
+}
+
+void Text(std::string_view s, int x, int y, Color c, Fnt f) {
+  int cx = x;
+  const int h = TextHeight(f);
+  for (char ch : s) {
+    char n = Normalize(ch, f);
+    if (n == ' ') {
+      cx += SpaceWidth(f);
+      continue;
+    }
+    Glyph g = GlyphOf(f, n);
+    if (!g.w)
+      continue;
+    Rectangle src{static_cast<float>(g.x), static_cast<float>(g.y),
+                  static_cast<float>(g.w), static_cast<float>(h)};
+    DrawTextureRec(gAtlas, src, {static_cast<float>(cx), static_cast<float>(y)}, c);
+    cx += g.w + Advance(f);
+  }
+}
+
+void TextOutlined(std::string_view s, int x, int y, Color c, Fnt f,
+                  Color outline) {
+  if (f == Fnt::Huge) {
+    Text(s, x, y, c, f);
+    return;
+  }
+  for (int oy = -1; oy <= 1; ++oy)
+    for (int ox = -1; ox <= 1; ++ox)
+      if (ox || oy)
+        Text(s, x + ox, y + oy, outline, f);
+  Text(s, x, y + 2, outline, f);
+  Text(s, x, y, c, f);
+}
+
+void TextShadow(std::string_view s, int x, int y, Color c, Fnt f,
+                Color shadow) {
+  Text(s, x, y + 1, shadow, f);
+  Text(s, x, y, c, f);
+}
+
+void TextCentered(std::string_view s, int cx, int y, Color c, Fnt f,
+                  bool outlined) {
+  int x = cx - TextWidth(s, f) / 2;
+  if (outlined)
+    TextOutlined(s, x, y, c, f);
+  else
+    Text(s, x, y, c, f);
+}
+
+int TextWrapped(std::string_view s, int x, int y, int width, Color c, Fnt f,
+                int lineGap) {
+  std::string line;
+  std::string word;
+  int lines = 0;
+  const int lh = TextHeight(f) + lineGap;
+  auto flush = [&]() {
+    Text(line, x, y + lines * lh, c, f);
+    ++lines;
+    line.clear();
+  };
+  std::string str(s);
+  str.push_back(' ');
+  for (char ch : str) {
+    if (ch == ' ' || ch == '\n') {
+      std::string trial = line.empty() ? word : line + " " + word;
+      if (TextWidth(trial, f) > width && !line.empty()) {
+        flush();
+        line = word;
+      } else {
+        line = trial;
+      }
+      word.clear();
+      if (ch == '\n')
+        flush();
+    } else {
+      word.push_back(ch);
+    }
+  }
+  if (!line.empty())
+    flush();
+  return lines;
+}
 }
