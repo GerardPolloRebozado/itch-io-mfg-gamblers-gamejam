@@ -271,4 +271,135 @@ void Engine::Resolve() {
   if (targetOptions_.size() == 1)
     ChooseTarget(targetOptions_[0]);
 }
+
+void Engine::ChooseSwipe(int who) {
+  if (phase_ != Phase::ChooseSwipe)
+    return;
+  const int p = actor_;
+  const int c = revealed_;
+  const int kind = kinds_[c];
+  revealed_ = -1;
+  phase_ = Phase::Reveal;
+  if (who >= 0 &&
+      std::find(swipeOptions_.begin(), swipeOptions_.end(), who) !=
+          swipeOptions_.end()) {
+    auto &sack = players_[who].crew;
+    auto it = std::find_if(sack.begin(), sack.end(),
+                           [&](int id) { return kinds_[id] == kind; });
+    int stolen = *it;
+    sack.erase(it);
+    discard_.push_back(c);
+    players_[p].crew.push_back(stolen);
+    Emit(Ev::Swipe, p, stolen, who, c);
+    if (CrewLoot(who) == 0)
+      Emit(Ev::SackEmptied, who);
+  } else {
+    AddCard(p, c);
+  }
+  swipeOptions_.clear();
+  AfterResolution();
+}
+
+void Engine::ChooseTarget(int who) {
+  if (phase_ != Phase::ChooseTarget)
+    return;
+  if (std::find(targetOptions_.begin(), targetOptions_.end(), who) ==
+      targetOptions_.end())
+    return;
+  const int c = revealed_;
+  const int kind = kinds_[c];
+  revealed_ = -1;
+  discard_.push_back(c);
+  targetOptions_.clear();
+  phase_ = Phase::Reveal;
+  if (kind == kFreeze)
+    ApplyFreeze(who, actor_);
+  else
+    ApplyTriple(who, actor_);
+  AfterResolution();
+}
+
+void Engine::ApplyFreeze(int target, int by) {
+  Emit(Ev::Frozen, target, -1, by);
+  StashPlayer(target);
+  if (target == actor_)
+    forcedLeft_ = 0;
+}
+
+void Engine::ApplyTriple(int target, int by) {
+  Emit(Ev::TripleFlip, target, -1, by);
+  actor_ = target;
+  forcedLeft_ = kTripleFlips;
+}
+
+void Engine::StashPlayer(int p) {
+  auto &pl = players_[p];
+  pl.state = PState::Stashed;
+  pl.lockedMult = multiplier();
+  Emit(Ev::Stash, p, -1, -1, pl.lockedMult);
+}
+
+void Engine::Stash() {
+  if (!CanStash(actor_))
+    return;
+  StashPlayer(actor_);
+  EndTurn();
+}
+
+void Engine::AfterResolution() {
+  if (forcedLeft_ > 0 && players_[actor_].state == PState::Active) {
+    phase_ = Phase::ForcedFlip;
+    return;
+  }
+  forcedLeft_ = 0;
+  EndTurn();
+}
+
+void Engine::EndTurn() {
+  if (ActiveCount() == 0) {
+    EndRound();
+    return;
+  }
+  int next = turnOwner_;
+  for (int i = 0; i < kPlayers; ++i) {
+    next = (next + 1) % kPlayers;
+    if (players_[next].state == PState::Active)
+      break;
+  }
+  turnOwner_ = actor_ = next;
+  phase_ = Phase::Turn;
+  Emit(Ev::TurnStart, actor_);
+}
+
+void Engine::EndRound() {
+  int best = -1;
+  for (int i = 0; i < kPlayers; ++i) {
+    auto &p = players_[i];
+    int pts = 0;
+    bool full = false;
+    if (p.state == PState::Stashed) {
+      pts = CrewLoot(i) * p.lockedMult;
+      if (DistinctTypes(i) >= kFullHeistTypes) {
+        pts += kFullHeistBonus;
+        full = true;
+      }
+    }
+    p.lastRoundScore = pts;
+    p.lastFullHeist = full;
+    p.score += pts;
+    Emit(Ev::RoundScore, i, -1, full ? 1 : 0, pts);
+  }
+  for (int i = 0; i < kPlayers; ++i)
+    if (players_[i].score >= kWinScore &&
+        (best < 0 || players_[i].score > players_[best].score))
+      best = i;
+  if (best >= 0) {
+    winner_ = best;
+    phase_ = Phase::GameOver;
+    Emit(Ev::GameOver, best);
+  } else {
+    phase_ = Phase::RoundOver;
+  }
+}
+
 }
