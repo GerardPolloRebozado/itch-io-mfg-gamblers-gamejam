@@ -286,4 +286,110 @@ int TextWrapped(std::string_view s, int x, int y, int width, Color c, Fnt f,
     flush();
   return lines;
 }
+
+void Rect(int x, int y, int w, int h, Color c) { DrawRectangle(x, y, w, h, c); }
+
+void RectLines(int x, int y, int w, int h, Color c) {
+  DrawRectangle(x, y, w, 1, c);
+  DrawRectangle(x, y + h - 1, w, 1, c);
+  DrawRectangle(x, y, 1, h, c);
+  DrawRectangle(x + w - 1, y, 1, h, c);
+}
+
+void Panel(Rectangle r, Color base, Color light, Color dark, Color border) {
+  int x = static_cast<int>(r.x), y = static_cast<int>(r.y);
+  int w = static_cast<int>(r.width), h = static_cast<int>(r.height);
+  Rect(x + 1, y, w - 2, h, border);
+  Rect(x, y + 1, w, h - 2, border);
+  Rect(x + 1, y + 1, w - 2, h - 2, base);
+  Rect(x + 2, y + 1, w - 4, 1, light);
+  Rect(x + 1, y + 2, 1, h - 4, light);
+  Rect(x + 2, y + h - 2, w - 4, 1, dark);
+  Rect(x + w - 2, y + 2, 1, h - 4, dark);
+}
+
+void PanelInset(Rectangle r, Color base) {
+  int x = static_cast<int>(r.x), y = static_cast<int>(r.y);
+  int w = static_cast<int>(r.width), h = static_cast<int>(r.height);
+  Rect(x, y, w, h, pal::ink);
+  Rect(x + 1, y + 1, w - 2, h - 2, base);
+  Rect(x + 1, y + 1, w - 2, 1, Fade(pal::ink, 0.6f));
+}
+
+ButtonStyle GoldButton() {
+  return {pal::gold, pal::gold_l, pal::gold_d, pal::ink};
+}
+ButtonStyle GreenButton() {
+  return {pal::green, pal::lime, pal::green_d, pal::white};
+}
+ButtonStyle RedButton() { return {pal::red, pal::orange, pal::red_d, pal::white}; }
+ButtonStyle PlumButton() {
+  return {pal::plum, pal::mauve, pal::night, pal::cream};
+}
+
+bool Button(Rectangle r, std::string_view label, const ButtonStyle &st,
+            bool enabled, Fnt f, float pulse) {
+  static Rectangle lastHover{};
+  const bool hov = enabled && Hover(r);
+  const bool down = hov && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+  if (hov) {
+    SetWantsHand(true);
+    if (lastHover.x != r.x || lastHover.y != r.y) {
+      Play(SFX_HOVER, 0.5f);
+      lastHover = r;
+    }
+  } else if (lastHover.x == r.x && lastHover.y == r.y) {
+    lastHover = {};
+  }
+  Rectangle body = r;
+  const int depth = down ? 0 : 2;
+  body.height -= 2;
+  body.y += 2 - depth;
+  Rect(static_cast<int>(r.x) + 1, static_cast<int>(r.y + r.height) - 2,
+       static_cast<int>(r.width) - 2, 2, pal::ink);
+  Color base = st.base, light = st.light, dark = st.dark, txt = st.text;
+  if (!enabled) {
+    base = pal::grey_d;
+    light = pal::grey;
+    dark = pal::night;
+    txt = pal::grey_l;
+  } else if (hov) {
+    base = Lerp(base, light, 0.35f);
+  }
+  if (pulse > 0 && enabled)
+    base = Lerp(base, light, pulse);
+  Panel(body, base, light, dark);
+  Rect(static_cast<int>(body.x) + 1, static_cast<int>(body.y + body.height) - 1,
+       static_cast<int>(body.width) - 2, depth > 0 ? 1 : 0, dark);
+  int tw = TextWidth(label, f);
+  int th = TextHeight(f);
+  int tx = static_cast<int>(body.x + (body.width - tw) / 2);
+  int ty = static_cast<int>(body.y + (body.height - th) / 2);
+  if (txt.r > 200 && txt.g > 200)
+    TextShadow(label, tx, ty, txt, f, dark);
+  else
+    Text(label, tx, ty, txt, f);
+  if (hov && ClickedAnywhere()) {
+    Play(SFX_CLICK);
+    return true;
+  }
+  return false;
+}
+
+Color Lerp(Color a, Color b, float t) {
+  t = std::clamp(t, 0.0f, 1.0f);
+  auto l = [t](unsigned char x, unsigned char y) {
+    return static_cast<unsigned char>(x + (y - x) * t);
+  };
+  return {l(a.r, b.r), l(a.g, b.g), l(a.b, b.b), l(a.a, b.a)};
+}
+
+std::string Upper(std::string_view s) {
+  std::string out(s);
+  for (char &c : out)
+    if (c >= 'a' && c <= 'z')
+      c = static_cast<char>(c - 'a' + 'A');
+  return out;
+}
+
 }
