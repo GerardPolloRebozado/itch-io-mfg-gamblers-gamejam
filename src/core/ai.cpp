@@ -90,4 +90,48 @@ bool WantsStash(const Engine &e, int p, std::mt19937 &rng) {
     return true;
   return static_cast<float>(value) >= stashAt;
 }
+
+int PickSwipe(const Engine &e, int p) {
+  int best = -1;
+  int bestVal = -1;
+  for (int v : e.swipeOptions()) {
+    int val = e.CrewLoot(v) * e.player(v).lockedMult * 10 + e.player(v).score;
+    if (val > bestVal) {
+      bestVal = val;
+      best = v;
+    }
+  }
+  (void)p;
+  return best;
+}
+
+int PickTarget(const Engine &e, int p) {
+  const auto &opts = e.targetOptions();
+  if (opts.size() == 1)
+    return opts[0];
+  const int kind = e.kindOf(e.revealed());
+  int best = opts[0];
+  if (kind == kFreeze) {
+    int bestVal = 1 << 30;
+    for (int v : opts) {
+      int val = e.CrewLoot(v) * 4 - e.player(v).score / 10;
+      if (val < bestVal) {
+        bestVal = val;
+        best = v;
+      }
+    }
+  } else {
+    int bestVal = -1;
+    for (int v : opts) {
+      int val = e.CrewLoot(v) * 4 + e.player(v).score / 10;
+      if (val > bestVal) {
+        bestVal = val;
+        best = v;
+      }
+    }
+  }
+  (void)p;
+  return best;
+}
+
 }
