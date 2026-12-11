@@ -213,4 +213,76 @@ void SwitchTo(SceneId id) {
   gS->pending = id;
   gS->hasPending = true;
 }
+
+int Run(int argc, char **argv) {
+  State state;
+  gS = &state;
+  state.opts.seed = static_cast<unsigned>(std::time(nullptr));
+  bool startInGame = false;
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--sim") {
+      int n = (i + 1 < argc) ? std::atoi(argv[i + 1]) : 2000;
+      hh::RunSimulation(n > 0 ? n : 2000);
+      return 0;
+    } else if (a == "--autoplay") {
+      state.opts.autoplay = true;
+    } else if (a == "--game") {
+      startInGame = true;
+    } else if (a == "--seed" && i + 1 < argc) {
+      state.opts.seed = static_cast<unsigned>(std::atoi(argv[++i]));
+    } else if (a == "--shots" && i + 1 < argc) {
+      std::string list = argv[++i];
+      size_t p = 0;
+      while (p < list.size()) {
+        size_t q = list.find(',', p);
+        state.shotFrames.push_back(std::atoi(list.substr(p, q - p).c_str()));
+        if (q == std::string::npos)
+          break;
+        p = q + 1;
+      }
+      state.quitAfter = *std::max_element(state.shotFrames.begin(),
+                                          state.shotFrames.end()) + 1;
+    } else if (a == "--out" && i + 1 < argc) {
+      state.shotPrefix = argv[++i];
+    }
+  }
+
+  const bool capture = !state.shotFrames.empty();
+  SetConfigFlags(FLAG_WINDOW_RESIZABLE | (capture ? 0 : FLAG_VSYNC_HINT));
+  InitWindow(gfx::kW * 2, gfx::kH * 2, "Hamster Heist: Cranked to 11");
+  SetWindowMinSize(gfx::kW, gfx::kH);
+  SetExitKey(KEY_NULL);
+  InitAudioDevice();
+  HideCursor();
+  state.canvas = LoadRenderTexture(gfx::kW, gfx::kH);
+  SetTextureFilter(state.canvas.texture, TEXTURE_FILTER_POINT);
+  state.post = LoadShaderFromMemory(nullptr, kPostFs);
+  state.locTime = GetShaderLocation(state.post, "uTime");
+  state.locAlarm = GetShaderLocation(state.post, "uAlarm");
+  state.locAberr = GetShaderLocation(state.post, "uAberr");
+  state.locFlash = GetShaderLocation(state.post, "uFlash");
+  state.locRes = GetShaderLocation(state.post, "uRes");
+  gfx::LoadAssets();
+  if (!state.shotFrames.empty())
+    gfx::SetMuted(true);
+  state.pending = startInGame ? SceneId::Game : SceneId::Title;
+
+#if defined(PLATFORM_WEB)
+  emscripten_set_main_loop(Frame, 0, 1);
+#else
+  SetTargetFPS(capture ? 0 : 60);
+  while (!ShouldQuit())
+    Frame();
+#endif
+
+  state.scene.reset();
+  gfx::UnloadAssets();
+  UnloadShader(state.post);
+  UnloadRenderTexture(state.canvas);
+  CloseAudioDevice();
+  CloseWindow();
+  return 0;
+}
+
 }
