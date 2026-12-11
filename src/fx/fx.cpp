@@ -95,4 +95,41 @@ void Particles::Smoke(Vector2 at, int n, Color c) {
                    -10.0f, 2.0f, PKind::Pixel, c, {}, RandInt(2, 3), false});
   }
 }
+
+void Popups::Add(std::string text, Vector2 at, Color c, bool huge, float life,
+                 float delay) {
+  list_.push_back({std::move(text), at, c, life, life, huge, delay});
+}
+
+void Popups::Update(float dt) {
+  for (auto &p : list_) {
+    if (p.delay > 0) {
+      p.delay -= dt;
+      continue;
+    }
+    p.life -= dt;
+  }
+  list_.erase(std::remove_if(list_.begin(), list_.end(),
+                             [](const Popup &p) { return p.life <= 0; }),
+              list_.end());
+}
+
+void Popups::Draw() const {
+  for (const auto &p : list_) {
+    if (p.delay > 0)
+      continue;
+    float age = p.maxLife - p.life;
+    float t = age / p.maxLife;
+    float rise = EaseOutCubic(t) * 14.0f;
+    float pop = age < 0.18f ? (1.0f - EaseOutBack(age / 0.18f, 3.0f)) * 8.0f : 0;
+    if (p.life < 0.25f && (static_cast<int>(p.life * 30) & 1))
+      continue;
+    auto f = p.huge ? gfx::Fnt::Huge : gfx::Fnt::Big;
+    int w = gfx::TextWidth(p.text, f);
+    int x = static_cast<int>(p.pos.x) - w / 2;
+    int y = static_cast<int>(p.pos.y - rise + pop);
+    gfx::TextOutlined(p.text, x, y, p.color, f);
+  }
+}
+
 }
