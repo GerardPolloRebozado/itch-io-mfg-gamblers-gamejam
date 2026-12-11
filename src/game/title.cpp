@@ -109,3 +109,38 @@ void TitleScene::Draw() {
   if (howTo_)
     DrawHowTo();
 }
+
+void TitleScene::DrawHowTo() {
+  Rect(0, 0, kW, kH, Fade(pal::ink, 0.7f));
+  float in = fx::EaseOutBack(std::fmin(1.0f, howToT_ / 0.3f));
+  Rectangle r{40, -260.0f + (14.0f + 260.0f) * in, 400, 242};
+  Panel(r, pal::plum, pal::mauve, pal::night);
+  const int x = static_cast<int>(r.x) + 10;
+  int y = static_cast<int>(r.y) + 8;
+  Text("HOW TO PLAY", static_cast<int>(r.x + r.width / 2) - TextWidth("HOW TO PLAY", Fnt::Huge) / 2,
+       y, pal::gold_l, Fnt::Huge);
+  y += 22;
+  struct Line {
+    const char *head;
+    const char *body;
+    Color c;
+  };
+  const Line lines[] = {
+      {"YOUR TURN:", "FLIP a card into your crew, or STASH your crew into your sack. Stashing locks your loot with the current multiplier, and you sit out the rest of the heist.", pal::gold_l},
+      {"BUST:", "Flip a hamster you already have and the two bump into each other. Your whole crew is lost... and the crash makes the alarm jump.", pal::red},
+      {"THE ALARM:", "Every flip cranks the dial. 0-3 = x1, 4-6 = x2, 7-10 = x3. At 11 it BLARES: everyone not stashed is CAUGHT.", pal::orange},
+      {"SWIPE:", "Flip a hamster that's in a rival's sack? Steal theirs instead!", pal::aqua},
+      {"SPECIALS:", "FREEZE forces a rival to stash. TRIPLE FLIP forces 3 flips. SPARE saves you from one bust. LULLABY lowers the alarm by 2.", pal::lilac},
+      {"SCORE:", "Sack loot x multiplier. 5+ different hamsters = FULL HEIST +11. First crew to 111 wins!", pal::lime},
+  };
+  for (const auto &l : lines) {
+    TextShadow(l.head, x, y, l.c, Fnt::Tiny, pal::ink);
+    int n = TextWrapped(Upper(l.body), x + 54, y, static_cast<int>(r.width) - 74, pal::cream,
+                        Fnt::Tiny, 2);
+    y += n * 7 + 6;
+  }
+  Text("ART, SOUND & CODE MADE FOR THE MFG GAMBLER'S JAM. ALL MONEY IS FAKE!", x, y + 2,
+       pal::mauve, Fnt::Tiny);
+  if (Button({r.x + r.width / 2 - 50, r.y + r.height - 26, 100, 20}, "GOT IT!", GoldButton()))
+    howTo_ = false;
+}
