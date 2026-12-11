@@ -313,3 +313,182 @@ void GameScene::Update(float dt) {
   ComputeTargets();
   UpdateCards(dt);
 }
+
+void GameScene::Digest() {
+  auto &j = app::J();
+  for (const hh::Event &e : eng_.TakeEvents()) {
+    if (std::getenv("HH_LOG"))
+      TraceLog(LOG_INFO, "HHEV t=%.2f type=%d p=%d", static_cast<double>(time_), static_cast<int>(e.type), e.player);
+    const Vector2 seat = e.player >= 0 ? SeatCenter(e.player) : Vector2{240, 135};
+    switch (e.type) {
+    case Ev::RoundStart:
+      banner_ = "HEIST #" + Str(eng_.round());
+      bannerSub_ = "FIRST CREW TO " + Str(hh::kWinScore) + " WINS";
+      bannerT_ = 1.8f;
+      bannerLen_ = 1.8f;
+      bannerColor_ = pal::gold_l;
+      shownMult_ = 1;
+      Play(SFX_DEAL);
+      Wait(1.3f);
+      break;
+    case Ev::TurnStart:
+      pv_[e.player].glow = 1.0f;
+      Wait(0.12f);
+      break;
+    case Ev::Flip: {
+      Play(SFX_FLIP, 1.0f, fx::Rand(0.95f, 1.08f));
+      crankTarget_ += 2 * kPi;
+      int lvl = eng_.alarmLevel();
+      Play(SFX_CRANK, 0.8f, 1.0f + lvl * 0.05f);
+      Wait(0.5f);
+      break;
+    }
+    case Ev::AlarmTick: {
+      int lvl = eng_.alarmLevel();
+      j.shake.Add(0.04f + 0.025f * lvl);
+      if (lvl >= 9)
+        Play(SFX_ALARM, 0.25f + (lvl - 9) * 0.1f, 1.0f + (lvl - 9) * 0.1f);
+      break;
+    }
+    case Ev::MultUp:
+      if (e.value > shownMult_) {
+        Play(SFX_MULT);
+        j.pops.Add("x" + Str(e.value) + "!", {kDialC.x, kDialC.y - 20}, pal::gold_l,
+                   true, 1.2f);
+        j.shake.Add(0.3f);
+        j.Flash(pal::gold, 0.25f);
+        j.parts.SpriteBurst({kDialC.x, kDialC.y}, 10, spr::SPARKLE, 140, 0.8f);
+        multPop_ = 1.0f;
+        Wait(0.5f);
+      }
+      shownMult_ = e.value;
+      break;
+    case Ev::AddToCrew: {
+      int kind = eng_.kindOf(e.card);
+      Play(SFX_PLACE);
+      if (hh::IsHamster(kind))
+        Play(SFX_SQUEAK, 0.55f, 1.45f - kind * 0.07f);
+      Vector2 slot = CrewSlot(e.player, static_cast<int>(eng_.player(e.player).crew.size()) - 1,
+                              static_cast<int>(eng_.player(e.player).crew.size()));
+      j.parts.Burst({slot.x + 10, slot.y + 4}, 6, pal::gold_l, 70, 0.4f, 100);
+      pv_[e.player].squash.v = -4.0f;
+      Wait(0.35f);
+      break;
+    }
+    case Ev::Bust: {
+      Play(SFX_BUST);
+      j.shake.Add(0.7f);
+      j.hitstop = 0.12f;
+      j.Flash(pal::red, 0.3f);
+      j.pops.Add("BUSTED!", {seat.x, seat.y - 8}, pal::red, true, 1.4f);
+      j.parts.SpriteBurst(seat, 6, spr::STAR, 130, 1.0f, 200);
+      pv_[e.player].expr = kExprDizzy;
+      pv_[e.player].exprT = 2.2f;
+      pv_[e.player].shake = 1.0f;
+      for (int i = 0; i < eng_.cardCount(); ++i) {
+        auto &v = cards_[i];
+        bool wasCrew = e.player == 0 ? v.zone == 3 : v.zone == 2;
+        bool inThisSeat = false;
+        if (wasCrew) {
+          Rectangle r = SeatPanel(e.player);
+          inThisSeat = v.pos.y >= r.y - 4 && v.pos.y <= r.y + r.height &&
+                       v.pos.x >= r.x - 4 && v.pos.x <= r.x + r.width;
+        }
+        if (inThisSeat || i == e.card) {
+          v.hold = 0.85f;
+          v.wobble = 1.0f;
+        }
+      }
+      Wait(1.3f);
+      break;
+    }
+    case Ev::SpareSaved:
+      Play(SFX_SPARE);
+      j.pops.Add("SAVED!", {seat.x, seat.y - 8}, pal::aqua, true, 1.2f);
+      j.parts.Burst(seat, 18, pal::sky, 120, 0.7f, -40, 2);
+      pv_[e.player].expr = kExprHappy;
+      pv_[e.player].exprT = 1.2f;
+      Wait(0.9f);
+      break;
+    case Ev::Swipe: {
+      const Vector2 vic = SeatCenter(e.other);
+      Play(SFX_SWIPE);
+      j.pops.Add("SWIPED!", {vic.x, vic.y - 8}, pal::orange, true, 1.2f);
+      j.parts.SpriteBurst(vic, 5, spr::COIN, 120, 0.8f);
+      pv_[e.other].expr = kExprDizzy;
+      pv_[e.other].exprT = 1.4f;
+      pv_[e.other].shake = 0.8f;
+      pv_[e.player].expr = kExprHappy;
+      pv_[e.player].exprT = 1.4f;
+      j.shake.Add(0.25f);
+      Wait(1.0f);
+      break;
+    }
+    case Ev::SackEmptied:
+      j.pops.Add("SACK EMPTY!", {seat.x, seat.y + 6}, pal::red, false, 1.4f, 0.4f);
+      Play(SFX_LOSE_ROUND, 0.6f);
+      Wait(0.5f);
+      break;
+    case Ev::Stash:
+      Play(SFX_STASH);
+      j.parts.SpriteBurst(seat, 8, spr::COIN, 150, 0.9f);
+      j.pops.Add("STASHED x" + Str(e.value), {seat.x, seat.y - 6}, pal::lime, false,
+                 1.3f);
+      pv_[e.player].expr = kExprHappy;
+      pv_[e.player].exprT = 1.6f;
+      pv_[e.player].squash.v = -5.0f;
+      Wait(0.75f);
+      break;
+    case Ev::Frozen:
+      Play(SFX_FREEZE);
+      pv_[e.player].frozen = true;
+      j.parts.SpriteBurst(seat, 12, spr::SNOWFLAKE, 120, 1.2f, 40, false);
+      j.pops.Add("FROZEN!", {seat.x, seat.y - 8}, pal::sky, true, 1.3f);
+      j.Flash(pal::sky, 0.25f);
+      Wait(1.1f);
+      break;
+    case Ev::TripleFlip:
+      Play(SFX_TRIPLE);
+      j.pops.Add("TRIPLE FLIP!", {seat.x, seat.y - 8}, pal::lilac, true, 1.3f);
+      pv_[e.player].shake = 0.6f;
+      j.shake.Add(0.25f);
+      Wait(1.1f);
+      break;
+    case Ev::Lullaby:
+      Play(SFX_LULLABY);
+      j.parts.SpriteBurst(kDialC, 8, spr::NOTE, 70, 1.4f, -30, false);
+      j.pops.Add("SHHH... -" + Str(hh::kLullabyLevels), {kDialC.x, kDialC.y - 30},
+                 pal::lilac, true, 1.4f);
+      Wait(1.1f);
+      break;
+    case Ev::Blowout:
+      Play(SFX_BLOWOUT);
+      j.shake.Add(1.0f);
+      j.Flash(pal::red, 0.8f);
+      j.hitstop = 0.25f;
+      blowoutT_ = 3.2f;
+      banner_ = "ALARM!! CRANKED TO 11!";
+      bannerSub_ = "ANYONE STILL IN THE PANTRY GETS CAUGHT";
+      bannerColor_ = pal::red;
+      bannerT_ = 2.4f;
+      bannerLen_ = 2.4f;
+      j.parts.SpriteBurst(kDialC, 20, spr::STAR, 220, 1.4f);
+      Wait(2.6f);
+      break;
+    case Ev::Wiped:
+      j.pops.Add("CAUGHT!", {seat.x, seat.y}, pal::red, false, 1.8f, 0.6f);
+      j.parts.Smoke(seat, 14, pal::grey);
+      pv_[e.player].expr = kExprDizzy;
+      pv_[e.player].exprT = 3.0f;
+      break;
+    case Ev::Reshuffle:
+      j.pops.Add("RESHUFFLE", {kDeck.x + 24, kDeck.y + 10}, pal::cream);
+      Play(SFX_DEAL);
+      Wait(0.4f);
+      break;
+    case Ev::RoundScore:
+    case Ev::GameOver:
+      break;
+    }
+  }
+}
