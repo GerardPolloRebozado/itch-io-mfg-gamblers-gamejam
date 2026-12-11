@@ -166,3 +166,150 @@ void GameScene::UpdateCards(float dt) {
     }
   }
 }
+
+void GameScene::Update(float dt) {
+  time_ += dt;
+  const float speed = fast_ ? 3.0f : 1.0f;
+  wait_ = std::max(0.0f, wait_ - dt * speed);
+  bannerT_ = std::max(0.0f, bannerT_ - dt);
+  blowoutT_ = std::max(0.0f, blowoutT_ - dt);
+  multPop_ = std::max(0.0f, multPop_ - dt * 2.0f);
+  if (roundOverlay_)
+    overlayT_ += dt;
+
+  for (auto &p : pv_) {
+    p.squash.stiffness = 260;
+    p.squash.damping = 10;
+    p.squash.Update(0.0f, dt);
+    p.shake = std::max(0.0f, p.shake - dt * 2.0f);
+    p.glow = std::max(0.0f, p.glow - dt);
+    if (p.exprT > 0) {
+      p.exprT -= dt;
+      if (p.exprT <= 0)
+        p.expr = kExprNormal;
+    }
+    p.blinkT -= dt;
+    if (p.blinkT < 0) {
+      if (p.expr == kExprNormal) {
+        p.expr = kExprBlink;
+        p.exprT = 0.12f;
+      }
+      p.blinkT = fx::Rand(1.5f, 4.5f);
+    }
+  }
+
+  float target = eng_.alarmLevelF();
+  if (blowoutT_ > 0)
+    target = 11.0f + std::sin(time_ * 40.0f) * 0.15f;
+  needle_.Update(std::min(target, 11.3f), dt);
+  crank_ = fx::Approach(crank_, crankTarget_, 9.0f, dt);
+  {
+    float lvl = std::clamp(needle_.x, 0.0f, 11.0f);
+    auto &j = app::J();
+    j.alarm = blowoutT_ > 0 ? 1.0f : std::clamp((lvl - 5.0f) / 6.0f, 0.0f, 1.0f);
+    j.aberration = blowoutT_ > 0 ? 2.0f : (lvl >= 9.0f ? 0.6f : 0.0f);
+  }
+
+  const Req req = req_;
+  const int arg = reqArg_;
+  req_ = Req::None;
+  if (req == Req::Title) {
+    app::SwitchTo(app::SceneId::Title);
+    return;
+  }
+  if (req == Req::Again) {
+    StartGame();
+    return;
+  }
+  if (req == Req::Final || (roundOverlay_ && !showFinal_ && app::Opts().autoplay &&
+                            overlayT_ > 3.0f && eng_.phase() == Phase::GameOver)) {
+    showFinal_ = true;
+    overlayT_ = 0.0f;
+  }
+  if (req == Req::NextRound && eng_.phase() == Phase::RoundOver) {
+    roundOverlay_ = false;
+    eng_.BeginRound();
+    Digest();
+  }
+
+  if (wait_ <= 0.0f && !roundOverlay_) {
+    const Phase ph = eng_.phase();
+    const int a = eng_.actor();
+    bool acted = false;
+    if (ph == Phase::RoundOver || ph == Phase::GameOver) {
+      roundOverlay_ = true;
+      overlayT_ = 0.0f;
+      rowsSounded_ = 0;
+      for (auto &p : pv_)
+        p.frozen = false;
+      Play(eng_.player(Human()).lastRoundScore > 0 ? SFX_WIN_ROUND
+                                                   : SFX_LOSE_ROUND);
+    } else if (HumanActs()) {
+      if (ph == Phase::Turn && req == Req::Flip) {
+        eng_.Flip();
+        acted = true;
+      } else if (ph == Phase::Turn && req == Req::Stash) {
+        eng_.Stash();
+        acted = true;
+      } else if (ph == Phase::ForcedFlip) {
+        think_ += dt * speed;
+        if (think_ > 0.45f) {
+          eng_.Flip();
+          acted = true;
+        }
+      } else if (ph == Phase::Reveal) {
+        eng_.Resolve();
+        acted = true;
+      } else if (ph == Phase::ChooseSwipe &&
+                 (req == Req::Swipe || req == Req::Keep)) {
+        eng_.ChooseSwipe(req == Req::Swipe ? arg : -1);
+        acted = true;
+      } else if (ph == Phase::ChooseTarget && req == Req::Target) {
+        eng_.ChooseTarget(arg);
+        acted = true;
+      }
+    } else {
+      think_ += dt * speed;
+      const float thinkTime = ph == Phase::Turn ? 0.55f : 0.3f;
+      if (ph == Phase::Reveal) {
+        eng_.Resolve();
+        acted = true;
+      } else if (think_ >= thinkTime) {
+        switch (ph) {
+        case Phase::Turn:
+          if (hh::ai::WantsStash(eng_, a, aiRng_))
+            eng_.Stash();
+          else
+            eng_.Flip();
+          break;
+        case Phase::ForcedFlip:
+          eng_.Flip();
+          break;
+        case Phase::ChooseSwipe:
+          eng_.ChooseSwipe(hh::ai::PickSwipe(eng_, a));
+          break;
+        case Phase::ChooseTarget:
+          eng_.ChooseTarget(hh::ai::PickTarget(eng_, a));
+          break;
+        default:
+          break;
+        }
+        acted = true;
+      }
+    }
+    if (acted) {
+      think_ = 0.0f;
+      Digest();
+    }
+  }
+  if (roundOverlay_ && app::Opts().autoplay && overlayT_ > 3.0f) {
+    if (eng_.phase() == Phase::RoundOver) {
+      roundOverlay_ = false;
+      eng_.BeginRound();
+      Digest();
+    }
+  }
+
+  ComputeTargets();
+  UpdateCards(dt);
+}
