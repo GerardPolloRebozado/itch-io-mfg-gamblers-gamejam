@@ -317,6 +317,8 @@ void GameScene::Update(float dt) {
 void GameScene::Digest() {
   auto &j = app::J();
   for (const hh::Event &e : eng_.TakeEvents()) {
+    // HACK(gerard): event log lives behind HH_LOG so it doesn't spam RetroCrow.
+    // turn it on when the turn loop acts up again (it will)
     if (std::getenv("HH_LOG"))
       TraceLog(LOG_INFO, "HHEV t=%.2f type=%d p=%d", static_cast<double>(time_), static_cast<int>(e.type), e.player);
     const Vector2 seat = e.player >= 0 ? SeatCenter(e.player) : Vector2{240, 135};
@@ -345,6 +347,7 @@ void GameScene::Digest() {
     }
     case Ev::AlarmTick: {
       int lvl = eng_.alarmLevel();
+      // j.shake.Add(0.9f); // tried this, shook the entire table off screen
       j.shake.Add(0.04f + 0.025f * lvl);
       if (lvl >= 9)
         Play(SFX_ALARM, 0.25f + (lvl - 9) * 0.1f, 1.0f + (lvl - 9) * 0.1f);

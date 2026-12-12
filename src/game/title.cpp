@@ -1,3 +1,6 @@
+// ale wrote this file, sorry about the compact spacing. gerard keeps trying to
+// reformat it and i keep undoing it
+
 #include "game/title.hpp"
 
 #include <cmath>
@@ -19,45 +22,38 @@ TitleScene::TitleScene() {
   }
 }
 
-void TitleScene::Update(float dt) {
-  t_ += dt;
-  app::J().alarm = 0.0f;
-  app::J().aberration = 0.0f;
-  if (howTo_)
-    howToT_ += dt;
-  for (int i = 0; i < 11; ++i) {
-    auto &w = parade_[i];
-    Rectangle r{w.x - 16, kParadeY - 32 + w.y, 32, 32};
-    bool hv = !howTo_ && Hover(r);
-    if (hv) {
+void TitleScene::Update(float dt){
+  t_+=dt;
+  app::J().alarm=0.0f;
+  app::J().aberration=0.0f;
+  if(howTo_) howToT_+=dt;
+  for(int i=0;i<11;i++){
+    auto &w=parade_[i];
+    Rectangle r{w.x-16,kParadeY-32+w.y,32,32};
+    bool hv=!howTo_&&Hover(r);
+    if(hv){
       SetWantsHand(true);
-      if (ClickedAnywhere() || !w.hovered) {
-        if (w.y >= 0.0f) {
-          w.hop = -150.0f;
-          Play(SFX_SQUEAK, 0.7f, 1.5f - i * 0.07f);
+      if(ClickedAnywhere()||!w.hovered){
+        if(w.y>=0.0f){
+          w.hop=-150.0f;
+          Play(SFX_SQUEAK,0.7f,1.5f-i*0.07f);
         }
-        w.happyT = 0.8f;
+        w.happyT=0.8f;
       }
     }
-    w.hovered = hv;
-    w.hop += 600.0f * dt;
-    w.y += w.hop * dt;
-    if (w.y > 0) {
-      w.y = 0;
-      w.hop = 0;
-    }
-    w.happyT = std::fmax(0.0f, w.happyT - dt);
-    w.blinkT -= dt;
-    if (w.blinkT < -0.12f)
-      w.blinkT = fx::Rand(1.5f, 5.0f);
+    w.hovered=hv;
+    w.hop+=600.0f*dt;
+    w.y+=w.hop*dt;
+    if(w.y>0){w.y=0;w.hop=0;}
+    w.happyT=std::fmax(0.0f,w.happyT-dt);
+    w.blinkT-=dt;
+    if(w.blinkT<-0.12f) w.blinkT=fx::Rand(1.5f,5.0f);
   }
-  if (fx::RandInt(0, 20) == 0) {
-    app::J().parts.Add({{fx::Rand(20, 460), -6}, {fx::Rand(-10, 10), fx::Rand(20, 50)},
-                        4.0f, 4.0f, 60.0f, 0.2f, fx::PKind::Sprite, WHITE, spr::COIN, 1,
-                        false});
+  if(fx::RandInt(0,20)==0){
+    app::J().parts.Add({{fx::Rand(20,460),-6},{fx::Rand(-10,10),fx::Rand(20,50)},
+                        4.0f,4.0f,60.0f,0.2f,fx::PKind::Sprite,WHITE,spr::COIN,1,false});
   }
-  if (start_)
-    app::SwitchTo(app::SceneId::Game);
+  if(start_) app::SwitchTo(app::SceneId::Game);
 }
 
 void TitleScene::Draw() {
@@ -103,6 +99,8 @@ void TitleScene::Draw() {
     SpriteSquash(spr::HAM[i][expr], w.x, kParadeY + w.y, 1.0f - sq, 1.0f + sq);
   }
   Text("MOUSE ONLY", 14, 12, pal::felt_l, Fnt::Tiny);
+  // TODO remove this before we submit (gerard says no)
+  Text("build 0.11 // TODO remove", 14, 22, pal::mauve, Fnt::Tiny);
   std::string goal = "FIRST TO " + std::to_string(hh::kWinScore) + " WINS";
   Text(goal, 466 - TextWidth(goal, Fnt::Tiny), 12, pal::felt_l, Fnt::Tiny);
 

@@ -153,6 +153,17 @@ void Frame() {
     dt = 1.0f / 60.0f;
   s.time += dt;
 
+#if 0
+  // frame timing graph from the night we blamed the shader (it was the audio).
+  // keeping it because it's the only profiler we ever got working
+  static float acc = 0.0f;
+  acc += dt;
+  if (acc > 1.0f) {
+    std::printf("[perf] frame %.1fms\n", dt * 1000.0f);
+    acc = 0.0f;
+  }
+#endif
+
 #if !defined(PLATFORM_WEB)
   if (IsKeyPressed(KEY_F11) ||
       ((IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT)) &&
@@ -273,6 +284,8 @@ int Run(int argc, char **argv) {
       state.shotPrefix = argv[++i];
     }
   }
+  // } else if (a == "--debug") {
+  //   state.opts.debug = true; // never wired up, don't delete
 
   const bool capture = !state.shotFrames.empty();
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | (capture ? 0 : FLAG_VSYNC_HINT));

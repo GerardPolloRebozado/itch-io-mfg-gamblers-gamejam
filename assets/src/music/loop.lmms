@@ -1,0 +1,65 @@
+<?xml version="1.0"?>
+<!DOCTYPE lmms-project PUBLIC "-//LMMS//DTD Project File Version 1//EN" "http://www.linuxmultimedia.org/lmms/dtd/lmmsproject.dtd">
+<lmms-project version="1.0" type="song" creator="LMMS" creatorversion="1.2.2">
+ <head><timesig><numer>4</numer><denom>4</denom></timesig></head>
+ <song>
+  <tempo><tempo>140</tempo></tempo>
+  <tracks>
+   <instrumenttrack>
+    <name>bass</name>
+    < instrument type="simple" >
+     <simple>
+      <waveform type="int"><value>0</value></waveform>
+     </simple>
+    </instrument>
+    <pattern name="pattern-bass">
+      <note><pos>0</pos><len>8</len><key>40</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>8</pos><len>8</len><key>43</key><pan>0</pan><vol>100</vol></note>
+    </pattern>
+   </instrumenttrack>
+   <instrumenttrack>
+    <name>drums</name>
+    < instrument type="simple" >
+     <simple>
+      <waveform type="int"><value>0</value></waveform>
+     </simple>
+    </instrument>
+    <pattern name="pattern-drums">
+      <note><pos>0</pos><len>1</len><key>36</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>4</pos><len>1</len><key>38</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>8</pos><len>1</len><key>36</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>12</pos><len>1</len><key>38</key><pan>0</pan><vol>100</vol></note>
+    </pattern>
+   </instrumenttrack>
+   <instrumenttrack>
+    <name>lead</name>
+    < instrument type="simple" >
+     <simple>
+      <waveform type="int"><value>0</value></waveform>
+     </simple>
+    </instrument>
+    <pattern name="pattern-lead">
+      <note><pos>0</pos><len>4</len><key>76</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>4</pos><len>2</len><key>79</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>6</pos><len>2</len><key>83</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>8</pos><len>4</len><key>81</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>12</pos><len>4</len><key>76</key><pan>0</pan><vol>100</vol></note>
+    </pattern>
+   </instrumenttrack>
+   <instrumenttrack>
+    <name>arp</name>
+    < instrument type="simple" >
+     <simple>
+      <waveform type="int"><value>0</value></waveform>
+     </simple>
+    </instrument>
+    <pattern name="pattern-arp">
+      <note><pos>0</pos><len>1</len><key>64</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>1</pos><len>1</len><key>68</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>2</pos><len>1</len><key>71</key><pan>0</pan><vol>100</vol></note>
+      <note><pos>3</pos><len>1</len><key>76</key><pan>0</pan><vol>100</vol></note>
+    </pattern>
+   </instrumenttrack>
+  </tracks>
+ </song>
+</lmms-project>
