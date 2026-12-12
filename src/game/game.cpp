@@ -757,6 +757,9 @@ void GameScene::DrawDial() {
     DrawRectangle(static_cast<int>(knob.x) - 1, static_cast<int>(knob.y) - 2, 1, 1, pal::orange);
   }
 
+  // try tying the wobble to the alarm so the dial feels cranked too
+  cc.y += std::sin(time_ * 30.0f) * lvl * 0.15f;
+
   DrawCircleV(cc, R + 5, pal::ink);
   DrawCircleV(cc, R + 4, pal::grey_d);
   DrawCircleV({cc.x - 1, cc.y - 1}, R + 2, pal::grey);
