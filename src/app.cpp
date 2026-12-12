@@ -35,13 +35,23 @@ uniform float uAlarm;
 uniform float uAberr;
 uniform vec4 uFlash;
 uniform vec2 uRes;
+uniform float uScale;
+vec2 sharp(vec2 uv) {
+  vec2 texel = uv * uRes;
+  vec2 base = floor(texel);
+  vec2 d = fract(texel) - 0.5;
+  float s = max(uScale, 1.0);
+  float region = 0.5 - 0.5 / s;
+  vec2 f = (d - clamp(d, -region, region)) * s + 0.5;
+  return (base + f) / uRes;
+}
 void main() {
   vec2 uv = fragTexCoord;
   float px = 1.0 / uRes.x;
   vec3 col;
-  col.r = texture2D(texture0, uv + vec2(px * uAberr, 0.0)).r;
-  col.g = texture2D(texture0, uv).g;
-  col.b = texture2D(texture0, uv - vec2(px * uAberr, 0.0)).b;
+  col.r = texture2D(texture0, sharp(uv + vec2(px * uAberr, 0.0))).r;
+  col.g = texture2D(texture0, sharp(uv)).g;
+  col.b = texture2D(texture0, sharp(uv - vec2(px * uAberr, 0.0))).b;
   float row = fract(uv.y * uRes.y);
   col *= 1.0 - 0.06 * step(0.75, row);
   vec2 d = uv - 0.5;
@@ -63,14 +73,24 @@ uniform float uAlarm;
 uniform float uAberr;
 uniform vec4 uFlash;
 uniform vec2 uRes;
+uniform float uScale;
+vec2 sharp(vec2 uv) {
+  vec2 texel = uv * uRes;
+  vec2 base = floor(texel);
+  vec2 d = fract(texel) - 0.5;
+  float s = max(uScale, 1.0);
+  float region = 0.5 - 0.5 / s;
+  vec2 f = (d - clamp(d, -region, region)) * s + 0.5;
+  return (base + f) / uRes;
+}
 out vec4 finalColor;
 void main() {
   vec2 uv = fragTexCoord;
   float px = 1.0 / uRes.x;
   vec3 col;
-  col.r = texture(texture0, uv + vec2(px * uAberr, 0.0)).r;
-  col.g = texture(texture0, uv).g;
-  col.b = texture(texture0, uv - vec2(px * uAberr, 0.0)).b;
+  col.r = texture(texture0, sharp(uv + vec2(px * uAberr, 0.0))).r;
+  col.g = texture(texture0, sharp(uv)).g;
+  col.b = texture(texture0, sharp(uv - vec2(px * uAberr, 0.0))).b;
   float row = fract(uv.y * uRes.y);
   col *= 1.0 - 0.06 * step(0.75, row);
   vec2 d = uv - 0.5;
@@ -87,7 +107,8 @@ void main() {
 struct State {
   RenderTexture2D canvas{};
   Shader post{};
-  int locTime = -1, locAlarm = -1, locAberr = -1, locFlash = -1, locRes = -1;
+  int locTime = -1, locAlarm = -1, locAberr = -1, locFlash = -1, locRes = -1,
+      locScale = -1;
   std::unique_ptr<Scene> scene;
   SceneId pending = SceneId::Title;
   bool hasPending = true;
@@ -132,15 +153,16 @@ void Frame() {
     dt = 1.0f / 60.0f;
   s.time += dt;
 
-  const float sw = static_cast<float>(GetScreenWidth());
-  const float sh = static_cast<float>(GetScreenHeight());
-  float scale = std::min(sw / gfx::kW, sh / gfx::kH);
-  if (scale >= 1.0f)
-    scale = std::floor(scale);
-  const float dw = gfx::kW * scale, dh = gfx::kH * scale;
-  const float ox = std::floor((sw - dw) / 2), oy = std::floor((sh - dh) / 2);
-  Vector2 m = GetMousePosition();
-  gfx::SetMouse({(m.x - ox) / scale, (m.y - oy) / scale});
+#if !defined(PLATFORM_WEB)
+  if (IsKeyPressed(KEY_F11) ||
+      ((IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT)) &&
+       IsKeyPressed(KEY_ENTER)))
+    ToggleBorderlessWindowed();
+#endif
+
+  const gfx::Viewport vp =
+      gfx::FitViewport(GetScreenWidth(), GetScreenHeight(), s.opts.integerScale);
+  gfx::SetMouse(gfx::ScreenToCanvas(GetMousePosition(), vp));
   gfx::SetWantsHand(false);
 
   Juice &j = s.juice;
@@ -178,7 +200,8 @@ void Frame() {
   BeginDrawing();
   ClearBackground(BLACK);
   Vector2 shake = j.shake.Offset();
-  const float sx = std::round(shake.x) * scale, sy = std::round(shake.y) * scale;
+  const float sx = std::round(shake.x) * vp.scale;
+  const float sy = std::round(shake.y) * vp.scale;
   float res[2] = {static_cast<float>(gfx::kW), static_cast<float>(gfx::kH)};
   float flash[4] = {j.flashColor.r / 255.0f, j.flashColor.g / 255.0f,
                     j.flashColor.b / 255.0f, j.flash * 0.85f};
@@ -188,10 +211,11 @@ void Frame() {
   SetShaderValue(s.post, s.locAberr, &aberr, SHADER_UNIFORM_FLOAT);
   SetShaderValue(s.post, s.locFlash, flash, SHADER_UNIFORM_VEC4);
   SetShaderValue(s.post, s.locRes, res, SHADER_UNIFORM_VEC2);
+  SetShaderValue(s.post, s.locScale, &vp.scale, SHADER_UNIFORM_FLOAT);
   BeginShaderMode(s.post);
   DrawTexturePro(s.canvas.texture,
                  {0, 0, static_cast<float>(gfx::kW), -static_cast<float>(gfx::kH)},
-                 {ox + sx, oy + sy, dw, dh}, {0, 0}, 0.0f, WHITE);
+                 {vp.x + sx, vp.y + sy, vp.w, vp.h}, {0, 0}, 0.0f, WHITE);
   EndShaderMode();
   EndDrawing();
 
@@ -227,6 +251,8 @@ int Run(int argc, char **argv) {
       return 0;
     } else if (a == "--autoplay") {
       state.opts.autoplay = true;
+    } else if (a == "--integer-scale") {
+      state.opts.integerScale = true;
     } else if (a == "--game") {
       startInGame = true;
     } else if (a == "--seed" && i + 1 < argc) {
@@ -251,18 +277,37 @@ int Run(int argc, char **argv) {
   const bool capture = !state.shotFrames.empty();
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | (capture ? 0 : FLAG_VSYNC_HINT));
   InitWindow(gfx::kW * 2, gfx::kH * 2, "Hamster Heist: Cranked to 11");
+#if defined(PLATFORM_WEB)
+  SetWindowMinSize(1, 1);
+#else
   SetWindowMinSize(gfx::kW, gfx::kH);
+#endif
+#if !defined(PLATFORM_WEB)
+  if (!capture) {
+    const int mon = GetCurrentMonitor();
+    const int mw = GetMonitorWidth(mon), mh = GetMonitorHeight(mon);
+    if (mw > 0 && mh > 0) {
+      const int k = std::max(2, std::min(mw * 85 / 100 / gfx::kW,
+                                         mh * 85 / 100 / gfx::kH));
+      SetWindowSize(gfx::kW * k, gfx::kH * k);
+      const Vector2 mp = GetMonitorPosition(mon);
+      SetWindowPosition(static_cast<int>(mp.x) + (mw - gfx::kW * k) / 2,
+                        static_cast<int>(mp.y) + (mh - gfx::kH * k) / 2);
+    }
+  }
+#endif
   SetExitKey(KEY_NULL);
   InitAudioDevice();
   HideCursor();
   state.canvas = LoadRenderTexture(gfx::kW, gfx::kH);
-  SetTextureFilter(state.canvas.texture, TEXTURE_FILTER_POINT);
+  SetTextureFilter(state.canvas.texture, TEXTURE_FILTER_BILINEAR);
   state.post = LoadShaderFromMemory(nullptr, kPostFs);
   state.locTime = GetShaderLocation(state.post, "uTime");
   state.locAlarm = GetShaderLocation(state.post, "uAlarm");
   state.locAberr = GetShaderLocation(state.post, "uAberr");
   state.locFlash = GetShaderLocation(state.post, "uFlash");
   state.locRes = GetShaderLocation(state.post, "uRes");
+  state.locScale = GetShaderLocation(state.post, "uScale");
   gfx::LoadAssets();
   if (!state.shotFrames.empty())
     gfx::SetMuted(true);

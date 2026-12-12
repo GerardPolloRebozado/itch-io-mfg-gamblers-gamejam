@@ -13,6 +13,14 @@ namespace gfx {
 inline constexpr int kW = 480;
 inline constexpr int kH = 270;
 
+struct Viewport {
+  float x = 0, y = 0;
+  float w = kW, h = kH;
+  float scale = 1;
+};
+Viewport FitViewport(int screenW, int screenH, bool integerScale);
+Vector2 ScreenToCanvas(Vector2 screen, const Viewport &v);
+
 enum Sfx {
   SFX_FLIP, SFX_PLACE, SFX_SQUEAK, SFX_BUST, SFX_SWIPE, SFX_COIN, SFX_STASH,
   SFX_FREEZE, SFX_LULLABY, SFX_TRIPLE, SFX_SPARE, SFX_ALARM, SFX_CRANK,

@@ -37,6 +37,7 @@ void SwitchTo(SceneId id);
 struct Options {
   bool autoplay = false;
   unsigned seed = 0;
+  bool integerScale = false;
 };
 const Options &Opts();
 

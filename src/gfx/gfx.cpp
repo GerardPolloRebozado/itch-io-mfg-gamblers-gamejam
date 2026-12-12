@@ -153,6 +153,25 @@ void MusicUpdate(float dt, float intensity, bool blowout) {
 void SetMuted(bool m) { gMuted = m; }
 bool Muted() { return gMuted; }
 
+Viewport FitViewport(int screenW, int screenH, bool integerScale) {
+  const float sw = static_cast<float>(screenW);
+  const float sh = static_cast<float>(screenH);
+  float scale = std::min(sw / kW, sh / kH);
+  if (integerScale && scale >= 1.0f)
+    scale = std::floor(scale);
+  Viewport v;
+  v.scale = scale;
+  v.w = kW * scale;
+  v.h = kH * scale;
+  v.x = std::floor((sw - v.w) / 2);
+  v.y = std::floor((sh - v.h) / 2);
+  return v;
+}
+
+Vector2 ScreenToCanvas(Vector2 screen, const Viewport &v) {
+  return {(screen.x - v.x) / v.scale, (screen.y - v.y) / v.scale};
+}
+
 Vector2 Mouse() { return gMouse; }
 void SetMouse(Vector2 m) { gMouse = m; }
 bool Hover(Rectangle r) { return CheckCollisionPointRec(gMouse, r); }
