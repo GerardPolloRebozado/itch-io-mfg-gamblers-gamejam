@@ -492,3 +492,244 @@ void GameScene::Digest() {
     }
   }
 }
+
+float GameScene::MusicIntensity() const {
+  if (roundOverlay_)
+    return 2.0f;
+  return std::clamp(needle_.x, 0.0f, 11.0f);
+}
+
+void GameScene::Draw() {
+  DrawTable();
+  DrawBeams();
+  for (int p = 0; p < hh::kPlayers; ++p)
+    DrawSeat(p);
+  DrawDial();
+  DrawCards();
+  DrawInfo();
+  DrawHumanControls();
+  DrawBanner();
+  if (roundOverlay_) {
+    if (eng_.phase() == Phase::GameOver && showFinal_)
+      DrawGameOver();
+    else
+      DrawRoundOverlay();
+  }
+}
+
+void GameScene::DrawTable() {
+  DrawTexture(TableTex(), 0, 0, WHITE);
+  Text("DECK " + Str(static_cast<int>(eng_.deck().size())), static_cast<int>(kDeck.x) + 2,
+       static_cast<int>(kDeck.y) + 69, pal::tan, Fnt::Tiny);
+  RectLines(static_cast<int>(kReveal.x) - 1, static_cast<int>(kReveal.y) - 1, 50, 66,
+            pal::felt_l);
+  RectLines(static_cast<int>(kDiscard.x) - 1, static_cast<int>(kDiscard.y) - 1, 50, 66,
+            pal::felt_l);
+  if (eng_.discard().empty())
+    TextCentered("DISCARD", static_cast<int>(kDiscard.x) + 24,
+                 static_cast<int>(kDiscard.y) + 29, pal::felt_l, Fnt::Tiny, false);
+  if (eng_.revealed() < 0)
+    TextCentered("FLIP!", static_cast<int>(kReveal.x) + 24,
+                 static_cast<int>(kReveal.y) + 29, pal::felt_l, Fnt::Tiny, false);
+}
+
+void GameScene::DrawBeams() {
+  const float lvl = std::clamp(needle_.x, 0.0f, 11.0f);
+  if (lvl < 7.0f && blowoutT_ <= 0)
+    return;
+  const Vector2 o{kDialC.x, kDialC.y - kDialR - 6};
+  const float speed = blowoutT_ > 0 ? 9.0f : 1.0f + (lvl - 7.0f) * 0.9f;
+  const float alpha = blowoutT_ > 0 ? 0.32f : 0.08f + (lvl - 7.0f) * 0.04f;
+  const float len = 600.0f;
+  for (int b = 0; b < 2; ++b) {
+    float a = time_ * speed + b * kPi;
+    float w = 0.22f;
+    Vector2 p1{o.x + std::cos(a - w) * len, o.y + std::sin(a - w) * len * 0.6f};
+    Vector2 p2{o.x + std::cos(a + w) * len, o.y + std::sin(a + w) * len * 0.6f};
+    DrawTriangle(o, p2, p1, Fade(pal::red, alpha));
+    DrawTriangle(o, p1, p2, Fade(pal::red, alpha));
+  }
+}
+
+void GameScene::DrawSeat(int p) {
+  const auto &pl = eng_.player(p);
+  auto &v = pv_[p];
+  Rectangle r = SeatPanel(p);
+  const bool isTurn = (eng_.phase() == Phase::Turn || eng_.phase() == Phase::ForcedFlip ||
+                       eng_.phase() == Phase::ChooseSwipe ||
+                       eng_.phase() == Phase::ChooseTarget || eng_.phase() == Phase::Reveal) &&
+                      eng_.actor() == p && !roundOverlay_;
+  bool targetable = false;
+  if (HumanActs() && wait_ <= 0 && !roundOverlay_) {
+    if (eng_.phase() == Phase::ChooseTarget)
+      targetable = std::find(eng_.targetOptions().begin(), eng_.targetOptions().end(),
+                             p) != eng_.targetOptions().end();
+    if (eng_.phase() == Phase::ChooseSwipe)
+      targetable = std::find(eng_.swipeOptions().begin(), eng_.swipeOptions().end(),
+                             p) != eng_.swipeOptions().end();
+  }
+  float shake = v.shake > 0 ? std::sin(time_ * 70.0f) * v.shake * 2.0f : 0.0f;
+  r.x += std::round(shake);
+
+  Color base = pal::plum, light = pal::mauve, dark = pal::night;
+  if (pl.state == PState::Busted || pl.state == PState::Wiped) {
+    base = pal::night;
+    light = pal::plum;
+    dark = pal::ink;
+  } else if (v.frozen) {
+    base = pal::blue_d;
+    light = pal::blue;
+    dark = pal::ink;
+  }
+  if (targetable && Hover(r)) {
+    base = Lerp(base, pal::gold_d, 0.5f);
+    SetWantsHand(true);
+  }
+  Panel(r, base, light, dark);
+  if (isTurn || targetable) {
+    float pulse = 0.5f + 0.5f * std::sin(time_ * 8.0f);
+    Color g = targetable ? Lerp(pal::gold, pal::white, pulse) : Lerp(pal::gold_d, pal::gold_l, pulse);
+    RectLines(static_cast<int>(r.x) - 1, static_cast<int>(r.y) - 1,
+              static_cast<int>(r.width) + 2, static_cast<int>(r.height) + 2, g);
+    if (isTurn && p != 0) {
+      int ay = static_cast<int>(r.y + r.height + 2 + std::fabs(std::sin(time_ * 6)) * 3);
+      int ax = static_cast<int>(r.x + r.width / 2);
+      for (int i = 0; i < 4; ++i)
+        Rect(ax - 3 + i, ay + i, 7 - 2 * i, 1, pal::gold_l);
+    }
+  }
+  if (targetable && Clicked(r)) {
+    req_ = eng_.phase() == Phase::ChooseTarget ? Req::Target : Req::Swipe;
+    reqArg_ = p;
+  }
+
+  const int px = static_cast<int>(r.x) + (p == 0 ? 4 : 3);
+  const int py = static_cast<int>(r.y) + (p == 0 ? 4 : 3);
+  PanelInset({static_cast<float>(px), static_cast<float>(py), 36, 36},
+             v.frozen ? pal::sky : pal::cream);
+  Rect(px + 1, py + 26, 34, 9, v.frozen ? pal::blue : Lerp(pal::cream, SeatColor(p), 0.35f));
+  float sq = std::clamp(v.squash.x * 0.05f, -0.25f, 0.25f);
+  float bob = (pl.state == PState::Active) ? std::sin(time_ * 3.0f + p) * 0.6f : 0.0f;
+  SpriteSquash(spr::BOSS[pl.boss][v.expr], px + 18, py + 35 + bob, 1.0f - sq, 1.0f + sq,
+               v.frozen ? Color{170, 210, 255, 255} : WHITE);
+  if (v.frozen) {
+    Sprite(spr::SNOWFLAKE, px + 2, py + 2);
+    Sprite(spr::SNOWFLAKE, px + 28, py + 10);
+  }
+  if (pl.state == PState::Busted || pl.state == PState::Wiped) {
+    for (int i = 0; i < 2; ++i) {
+      float a = time_ * 4.0f + i * kPi;
+      Sprite(spr::STAR, px + 15 + std::cos(a) * 10, py + 4 + std::sin(a) * 3);
+    }
+  }
+
+  const int tx = p == 0 ? px : static_cast<int>(r.x) + 41;
+  if (p == 0) {
+    TextShadow("YOU", px + 9, py + 39, pal::cream, Fnt::Tiny, pal::ink);
+    TextOutlined(Str(pl.score), px + 18 - TextWidth(Str(pl.score)) / 2, py + 48, pal::gold_l);
+  } else {
+    TextShadow(pl.name, tx, static_cast<int>(r.y) + 5, pal::cream, Fnt::Big, pal::ink);
+    Text(hh::ai::PersonalityName(pl.pers), tx, static_cast<int>(r.y) + 15, pal::lilac,
+         Fnt::Tiny);
+    Sprite(spr::COIN, tx, static_cast<int>(r.y) + 23);
+    TextShadow(Str(pl.score), tx + 12, static_cast<int>(r.y) + 24, pal::gold_l, Fnt::Big,
+               pal::ink);
+  }
+
+  std::string status;
+  Color sc = pal::cream;
+  switch (pl.state) {
+  case PState::Active:
+    status = isTurn ? (eng_.phase() == Phase::ForcedFlip ? "FORCED!" : "FLIPPING")
+                    : "IN PANTRY";
+    sc = isTurn ? pal::gold_l : pal::grey_l;
+    break;
+  case PState::Stashed:
+    status = (v.frozen ? "FROZEN x" : "STASHED x") + Str(pl.lockedMult);
+    sc = v.frozen ? pal::sky : pal::lime;
+    break;
+  case PState::Busted:
+    status = "BUSTED";
+    sc = pal::red;
+    break;
+  case PState::Wiped:
+    status = "CAUGHT";
+    sc = pal::red;
+    break;
+  }
+  const int loot = eng_.CrewLoot(p);
+  if (p != 0) {
+    int sx = static_cast<int>(r.x + r.width) - 5 - TextWidth(status, Fnt::Tiny);
+    Text(status, sx, static_cast<int>(r.y) + 6, sc, Fnt::Tiny);
+    if (pl.state == PState::Stashed)
+      Sprite(spr::SACK, r.x + r.width - 28, r.y + 14);
+    if (loot > 0 || pl.state == PState::Active) {
+      std::string l = "LOOT " + Str(loot);
+      Text(l, static_cast<int>(r.x + r.width) - 5 - TextWidth(l, Fnt::Tiny),
+           static_cast<int>(r.y) + 38, pal::gold_l, Fnt::Tiny);
+    }
+  } else {
+    int sx = 358 - TextWidth(status, Fnt::Tiny);
+    Text(status, sx, 252, sc, Fnt::Tiny);
+    if (pl.state == PState::Stashed)
+      Sprite(spr::SACK, sx - 26, 236);
+  }
+}
+
+void GameScene::DrawCards() {
+  std::vector<int> ids;
+  for (int i = 0; i < eng_.cardCount(); ++i)
+    ids.push_back(i);
+  std::stable_sort(ids.begin(), ids.end(), [&](int a, int b) {
+    const auto &A = cards_[a], &B = cards_[b];
+    if (A.moving != B.moving)
+      return !A.moving;
+    if (A.zone != B.zone)
+      return A.zone < B.zone;
+    return A.order < B.order;
+  });
+  hoverCard_ = -1;
+  int liftId = -1;
+  for (int id : ids) {
+    const auto &v = cards_[id];
+    if (!v.faceUp || v.zone == 0)
+      continue;
+    float w = Lerpf(20, 48, v.size), h = Lerpf(26, 64, v.size);
+    if (Hover({v.pos.x, v.pos.y, w, h}))
+      hoverCard_ = id;
+  }
+  if (hoverCard_ >= 0 && cards_[hoverCard_].zone == 3)
+    liftId = hoverCard_;
+
+  const int rk = eng_.revealed() >= 0 ? eng_.kindOf(eng_.revealed()) : -1;
+  const bool swipeMode = eng_.phase() == Phase::ChooseSwipe;
+  for (int id : ids) {
+    const auto &v = cards_[id];
+    DrawCard(id, v, id == liftId);
+    if (swipeMode && v.zone == 2 && eng_.kindOf(id) == rk) {
+      float pulse = 0.5f + 0.5f * std::sin(time_ * 10.0f);
+      float w = Lerpf(20, 48, v.size), h = Lerpf(26, 64, v.size);
+      RectLines(static_cast<int>(v.pos.x) - 1, static_cast<int>(v.pos.y) - 1,
+                static_cast<int>(w) + 2, static_cast<int>(h) + 2,
+                Lerp(pal::orange, pal::gold_l, pulse));
+    }
+  }
+}
+
+void GameScene::DrawCard(int id, const CardVis &v, bool lift) {
+  const int kind = eng_.kindOf(id);
+  float w = Lerpf(20, 48, v.size), h = Lerpf(26, 64, v.size);
+  float sx = v.flipT < 1.0f ? std::fabs(std::cos(v.flipT * kPi)) : 1.0f;
+  float dw = std::max(1.0f, std::round(w * sx));
+  float x = v.pos.x + (w - dw) / 2;
+  float y = v.pos.y - (lift ? 6.0f : 0.0f);
+  if (v.wobble > 0)
+    x += std::round(std::sin(time_ * 60.0f + id) * 2.0f * v.wobble);
+  float so = v.moving ? 4.0f : 1.0f;
+  DrawRectangle(static_cast<int>(x + so), static_cast<int>(y + so + 1), static_cast<int>(dw),
+                static_cast<int>(h) - 1, Fade(pal::ink, 0.45f));
+  const bool full = v.size > 0.5f;
+  Rectangle src = v.faceUp ? (full ? spr::CARD[kind] : spr::MINI[kind])
+                           : (full ? spr::CARD_BACK : spr::MINI_BACK);
+  SpriteScaled(src, {x, y, dw, h});
+}
