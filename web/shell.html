@@ -24,16 +24,36 @@
                 outline: none;
                 cursor: none;
             }
-            #status {
-                position: absolute;
+            #overlay {
+                position: fixed;
+                inset: 0;
+                z-index: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #1b1226;
                 color: #f2d7a5;
-                font: bold 16px monospace;
-                letter-spacing: 2px;
+                font: bold 18px monospace;
+                letter-spacing: 3px;
+                user-select: none;
+            }
+            #overlay.ready {
+                background: rgba(27, 18, 38, 0.7);
+                cursor: pointer;
+            }
+            #overlay.ready #status {
+                font-size: 24px;
+                animation: blink 1s steps(2, jump-none) infinite;
+            }
+            @keyframes blink {
+                50% {
+                    opacity: 0.35;
+                }
             }
         </style>
     </head>
     <body>
-        <div id="status">Loading...</div>
+        <div id="overlay"><span id="status">LOADING...</span></div>
         <canvas
             class="emscripten"
             id="canvas"
@@ -41,14 +61,25 @@
             tabindex="-1"
         ></canvas>
         <script>
+            var overlay = document.getElementById("overlay");
+            var ready = false;
+            overlay.addEventListener("click", function () {
+                if (!ready) return;
+                if (window.miniaudio && miniaudio.unlock) miniaudio.unlock();
+                overlay.remove();
+                document.getElementById("canvas").focus();
+            });
             var Module = {
                 canvas: document.getElementById("canvas"),
                 setStatus: function (text) {
-                    document.getElementById("status").textContent = text;
+                    if (ready) return;
+                    document.getElementById("status").textContent =
+                        (text || "Loading...").toUpperCase();
                 },
                 onRuntimeInitialized: function () {
-                    document.getElementById("status").style.display = "none";
-                    document.getElementById("canvas").focus();
+                    ready = true;
+                    overlay.classList.add("ready");
+                    document.getElementById("status").textContent = "CLICK TO PLAY";
                 },
                 print: function (t) {
                     console.log(t);

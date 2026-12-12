@@ -73,6 +73,7 @@ if(EMSCRIPTEN)
         -sEXPORTED_RUNTIME_METHODS=ccall,cwrap
         --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
         --preload-file ${ASSETS_DIR}@/assets
+        -Wno-version-check
     )
   set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
         ${CMAKE_SOURCE_DIR}/web/shell.html)
