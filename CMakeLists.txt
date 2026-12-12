@@ -49,7 +49,7 @@ file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS
 )
 
 add_executable(${PROJECT_NAME} ${GAME_SOURCES})
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(${PROJECT_NAME} PRIVATE ./src/include)
 target_link_libraries(${PROJECT_NAME} PRIVATE raylib raylib_cpp)
 
 if(MSVC)
