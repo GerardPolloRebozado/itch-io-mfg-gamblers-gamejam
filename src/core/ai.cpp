@@ -1,7 +1,5 @@
 #include "core/ai.hpp"
 
-#include <algorithm>
-
 namespace hh::ai {
 
 namespace {
@@ -70,7 +68,7 @@ bool WantsStash(const Engine &e, int p, std::mt19937 &rng) {
   if (e.NextFlipBlowsOut()) {
     std::uniform_real_distribution<float> u(0.0f, 1.0f);
     float dare = me.pers == Personality::Reckless ? 0.35f
-               : me.pers == Personality::Greedy   ? 0.1f
+                 : me.pers == Personality::Greedy ? 0.1f
                                                   : 0.0f;
     return u(rng) >= dare;
   }
