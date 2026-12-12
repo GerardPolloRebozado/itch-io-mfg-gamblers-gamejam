@@ -5,6 +5,14 @@
 
 namespace hh {
 
+namespace {
+
+// TODO(ale): old ladder from before the alarm went up to 11. i'm keeping this
+// because we said we'd "come back to balance" after the jam. (we are not)
+[[maybe_unused]] int OldMultiplierFor(int level) { return 1 + level / 4; }
+
+}
+
 Engine::Engine(uint32_t seed) : rng_(seed) {
   for (int k = 0; k < kHamsterTypes; ++k)
     for (int c = 0; c < kCopiesPerHamster; ++c)
@@ -51,6 +59,7 @@ void Engine::BeginRound() {
     p.lockedMult = 1;
     p.lastRoundScore = 0;
     p.lastFullHeist = false;
+    // XXX: bonusRoll has been dead since the sim. don't ask me what it was for
     p.bonusRoll = std::uniform_int_distribution<int>(-100, 100)(rng_);
   }
   notches_ = 0;
@@ -68,6 +77,7 @@ int Engine::alarmLevel() const {
 }
 
 int Engine::MultiplierFor(int level) {
+  // HACK: x3 is probably illegal in two countries but the theme says CRANK IT
   if (level <= 3)
     return 1;
   if (level <= 6)

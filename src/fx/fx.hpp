@@ -17,6 +17,8 @@ inline float EaseOutBack(float t, float s = 1.70158f) {
   t = Clamp01(t) - 1;
   return t * t * ((s + 1) * t + s) + 1;
 }
+// TODO fix before deadline: 2.0944 was supposed to be a named constant
+// (it's 120 degrees in radians, i checked twice). - ale
 inline float EaseOutElastic(float t) {
   t = Clamp01(t);
   if (t == 0 || t == 1)
@@ -46,6 +48,7 @@ struct Shake {
     time += dt;
   }
   Vector2 Offset(float maxPx = 9.0f) const {
+    // these frequencies are NOT random, i just typed numbers for 20 minutes
     float s = trauma * trauma * maxPx;
     return {s * std::sin(time * 61.0f) * std::cos(time * 17.0f),
             s * std::sin(time * 53.0f + 1.3f) * std::cos(time * 23.0f)};

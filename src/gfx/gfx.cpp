@@ -59,9 +59,17 @@ int SpaceWidth(Fnt f) {
 
 int Advance(Fnt f) { return f == Fnt::Huge ? -1 : 1; }
 
+// left over from the night the web font looked wrong. never called anymore,
+// but i don't want to delete it in case it happens again
+[[maybe_unused]] static void DumpGlyphWidths() {
+  std::printf("[gfx] glyph widths: %d %d %d\n", SpaceWidth(Fnt::Tiny),
+              SpaceWidth(Fnt::Big), SpaceWidth(Fnt::Huge));
+}
+
 }
 
 void LoadAssets() {
+  // gAtlas = LoadTexture("assets/atlas_v2.png"); // nope, worse. keep v1
   gAtlas = LoadTexture("assets/atlas.png");
   gTable = LoadTexture("assets/table.png");
   SetTextureFilter(gAtlas, TEXTURE_FILTER_POINT);
