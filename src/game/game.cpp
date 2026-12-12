@@ -933,3 +933,176 @@ std::string GameScene::CardHelp(int k) const {
   }
   return "TWO OF THE SAME HAMSTER BUMP INTO EACH OTHER: BUST! 5 COPIES IN THE DECK.";
 }
+
+void GameScene::DrawHumanControls() {
+  if (roundOverlay_)
+    return;
+  const Phase ph = eng_.phase();
+  const bool mine = HumanActs() && wait_ <= 0.0f;
+  const auto &me = eng_.player(Human());
+  if (ph == Phase::ChooseSwipe && mine) {
+    Button(kFlipBtn, "SWIPE?", RedButton(), false, Fnt::Huge);
+    if (Button(kStashBtn, "KEEP IT", GreenButton(), true))
+      req_ = Req::Keep;
+    return;
+  }
+  const bool canFlip = mine && ph == Phase::Turn;
+  const bool canStash = canFlip && eng_.CanStash(Human());
+  float pulse = canFlip ? 0.25f + 0.25f * std::sin(time_ * 6.0f) : 0.0f;
+  std::string flipLabel = eng_.NextFlipBlowsOut() && canFlip ? "FLIP?!" : "FLIP";
+  Rectangle deckR{kDeck.x, kDeck.y - 8, 48, 72};
+  if (canFlip && Hover(deckR)) {
+    SetWantsHand(true);
+    RectLines(static_cast<int>(kDeck.x) - 2, static_cast<int>(kDeck.y) - 10, 52, 76,
+              Lerp(pal::gold_d, pal::gold_l, 0.5f + 0.5f * std::sin(time_ * 8.0f)));
+    if (ClickedAnywhere()) {
+      Play(SFX_CLICK);
+      req_ = Req::Flip;
+    }
+  }
+  if (Button(kFlipBtn, flipLabel, eng_.NextFlipBlowsOut() ? RedButton() : GoldButton(),
+             canFlip, Fnt::Huge, pulse))
+    req_ = Req::Flip;
+  std::string st = me.state == PState::Stashed ? "STASHED" : "STASH x" + Str(eng_.multiplier());
+  if (Button(kStashBtn, st, GreenButton(), canStash, Fnt::Big))
+    req_ = Req::Stash;
+}
+
+void GameScene::DrawBanner() {
+  if (bannerT_ <= 0)
+    return;
+  float t = bannerLen_ - bannerT_;
+  float x;
+  if (t < 0.4f)
+    x = Lerpf(-200, 240, fx::EaseOutBack(t / 0.4f));
+  else if (t < bannerLen_ - 0.4f)
+    x = 240;
+  else
+    x = Lerpf(240, 700, fx::EaseOutCubic((t - (bannerLen_ - 0.4f)) / 0.4f));
+  int y = 112;
+  Rect(0, y - 6, kW, 34, Fade(pal::ink, 0.75f));
+  Color edge = bannerColor_.r == pal::red.r ? pal::red_d : pal::gold_d;
+  Rect(0, y - 6, kW, 1, edge);
+  Rect(0, y + 27, kW, 1, edge);
+  int w = TextWidth(banner_, Fnt::Huge);
+  Text(banner_, static_cast<int>(x) - w / 2, y - 2, bannerColor_, Fnt::Huge);
+  TextCentered(bannerSub_, static_cast<int>(x), y + 17, pal::cream, Fnt::Tiny, false);
+}
+
+void GameScene::DrawRoundOverlay() {
+  Rect(0, 0, kW, kH, Fade(pal::ink, 0.6f));
+  Rectangle r{100, 30, 280, 210};
+  float in = fx::EaseOutBack(std::min(1.0f, overlayT_ / 0.35f));
+  r.y = Lerpf(-220, 30, in);
+  Panel(r, pal::plum, pal::mauve, pal::night);
+  const int x0 = static_cast<int>(r.x), y0 = static_cast<int>(r.y);
+  std::string title = "HEIST #" + Str(eng_.round()) + " HAUL";
+  Text(title, x0 + 140 - TextWidth(title, Fnt::Huge) / 2, y0 + 7, pal::gold_l, Fnt::Huge);
+
+  int leader = 0;
+  for (int p = 1; p < hh::kPlayers; ++p)
+    if (eng_.player(p).score > eng_.player(leader).score)
+      leader = p;
+  for (int p = 0; p < hh::kPlayers; ++p) {
+    float appear = overlayT_ - 0.45f - p * 0.3f;
+    if (appear < 0)
+      continue;
+    if (p >= rowsSounded_) {
+      rowsSounded_ = p + 1;
+      Play(SFX_COIN, 0.7f, 1.0f + p * 0.08f);
+    }
+    const auto &pl = eng_.player(p);
+    int y = y0 + 30 + p * 38;
+    int slide = static_cast<int>((1.0f - fx::EaseOutCubic(appear / 0.25f)) * 30);
+    Rectangle row{static_cast<float>(x0 + 8 + slide), static_cast<float>(y), 264, 34};
+    PanelInset(row, pal::night);
+    int rx = static_cast<int>(row.x);
+    int expr = pl.lastRoundScore > 0 ? kExprHappy : (pl.state == PState::Stashed ? 0 : kExprDizzy);
+    Sprite(spr::BOSS[pl.boss][expr], rx + 2, y + 1);
+    if (p == leader && pl.score > 0)
+      Sprite(spr::STAR, rx + 1, y + 1);
+    TextShadow(pl.name, rx + 38, y + 5, pal::cream, Fnt::Big, pal::ink);
+    std::string detail;
+    switch (pl.state) {
+    case PState::Stashed:
+      detail = "SACK " + Str(eng_.CrewLoot(p)) + " x" + Str(pl.lockedMult);
+      if (pl.lastFullHeist)
+        detail += " +" + Str(hh::kFullHeistBonus) + " FULL HEIST!";
+      if (eng_.CrewLoot(p) == 0)
+        detail = "EMPTY SACK...";
+      break;
+    case PState::Busted: detail = "BUSTED - NOTHING"; break;
+    case PState::Wiped: detail = "CAUGHT BY THE ALARM!"; break;
+    default: detail = "-"; break;
+    }
+    Text(detail, rx + 38, y + 16, pl.lastFullHeist ? pal::gold_l : pal::grey_l, Fnt::Tiny);
+    std::string pts = "+" + Str(pl.lastRoundScore);
+    Text(pts, rx + 200 - TextWidth(pts, Fnt::Big), y + 5,
+         pl.lastRoundScore > 0 ? pal::lime : pal::grey, Fnt::Big);
+    std::string tot = Str(pl.score);
+    TextOutlined(tot, rx + 256 - TextWidth(tot, Fnt::Big), y + 13, pal::gold_l);
+    Text("TOTAL", rx + 232, y + 4, pal::mauve, Fnt::Tiny);
+    int bw = 58;
+    Rect(rx + 200, y + 25, bw, 4, pal::ink);
+    Rect(rx + 201, y + 26,
+         static_cast<int>((bw - 2) * std::min(1.0f, pl.score / static_cast<float>(hh::kWinScore))),
+         2, SeatColor(p));
+  }
+  if (overlayT_ > 1.8f) {
+    const bool over = eng_.phase() == Phase::GameOver;
+    if (Button({r.x + 80, r.y + r.height - 26, 120, 20}, over ? "FINAL RESULTS >" : "NEXT HEIST >",
+               GoldButton()))
+      req_ = over ? Req::Final : Req::NextRound;
+  }
+}
+
+void GameScene::DrawGameOver() {
+  Rect(0, 0, kW, kH, Fade(pal::ink, 0.7f));
+  const int w = eng_.winner();
+  const bool youWin = w == Human();
+  if (!gameOver_) {
+    gameOver_ = true;
+    Play(youWin ? SFX_FANFARE : SFX_GAMEOVER);
+    if (youWin)
+      app::J().parts.Confetti({240, 60}, 120);
+  }
+  if (youWin && static_cast<int>(overlayT_ * 10) % 7 == 0 && overlayT_ < 6.0f)
+    app::J().parts.Confetti({fx::Rand(80, 400), 0}, 3);
+  Rectangle r{110, 24, 260, 222};
+  float in = fx::EaseOutBack(std::min(1.0f, overlayT_ / 0.4f));
+  r.y = Lerpf(-240, 24, in);
+  Panel(r, youWin ? pal::gold_d : pal::plum, youWin ? pal::gold : pal::mauve, pal::night);
+  const int cx = static_cast<int>(r.x + r.width / 2);
+  const int y0 = static_cast<int>(r.y);
+  std::string t = youWin ? "YOU WIN!" : eng_.player(w).name + " WINS";
+  Text(t, cx - TextWidth(t, Fnt::Huge) / 2, y0 + 8, youWin ? pal::gold_l : pal::red, Fnt::Huge);
+  TextCentered(youWin ? "THE PANTRY IS YOURS, BOSS." : "THEY GOT THE GOOD SEEDS...", cx, y0 + 28,
+               pal::cream, Fnt::Tiny, false);
+  float hop = std::fabs(std::sin(overlayT_ * 5.0f)) * 6.0f;
+  Rect(cx - 22, y0 + 76, 44, 8, pal::ink);
+  Rect(cx - 21, y0 + 77, 42, 6, pal::gold);
+  Rect(cx - 21, y0 + 77, 42, 1, pal::gold_l);
+  SpriteSquash(spr::BOSS[eng_.player(w).boss][kExprHappy], cx, y0 + 77 - hop, 1, 1);
+  Sprite(spr::STAR, cx - 4, y0 + 34 - hop);
+
+  std::array<int, hh::kPlayers> order{0, 1, 2, 3};
+  std::sort(order.begin(), order.end(),
+            [&](int a, int b) { return eng_.player(a).score > eng_.player(b).score; });
+  for (int i = 0; i < hh::kPlayers; ++i) {
+    const auto &pl = eng_.player(order[i]);
+    int y = y0 + 92 + i * 16;
+    PanelInset({r.x + 30, static_cast<float>(y), 200, 14}, pal::night);
+    Text(Str(i + 1) + ".", static_cast<int>(r.x) + 35, y + 4, pal::mauve, Fnt::Tiny);
+    TextShadow(pl.name, static_cast<int>(r.x) + 48, y + 3, i == 0 ? pal::gold_l : pal::cream,
+               Fnt::Big, pal::ink);
+    std::string s = Str(pl.score);
+    Text(s, static_cast<int>(r.x) + 224 - TextWidth(s, Fnt::Big), y + 3, pal::gold_l,
+         Fnt::Big);
+  }
+  if (overlayT_ > 1.0f) {
+    if (Button({r.x + 20, r.y + r.height - 32, 104, 22}, "PLAY AGAIN", GoldButton()))
+      req_ = Req::Again;
+    if (Button({r.x + 136, r.y + r.height - 32, 104, 22}, "TITLE", PlumButton()))
+      req_ = Req::Title;
+  }
+}
