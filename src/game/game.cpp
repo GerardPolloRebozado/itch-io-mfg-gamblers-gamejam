@@ -733,3 +733,203 @@ void GameScene::DrawCard(int id, const CardVis &v, bool lift) {
                            : (full ? spr::CARD_BACK : spr::MINI_BACK);
   SpriteScaled(src, {x, y, dw, h});
 }
+
+void GameScene::DrawDial() {
+  const Vector2 c = kDialC;
+  const float R = kDialR;
+  const float lvl = std::clamp(needle_.x, -0.3f, 11.3f);
+  auto ang = [](float L) { return (135.0f + L / 11.0f * 270.0f); };
+  float shake = blowoutT_ > 0 ? std::sin(time_ * 50.0f) * 1.5f : (lvl > 9.5f ? std::sin(time_ * 40.0f) * 0.6f : 0.0f);
+  Vector2 cc{std::round(c.x + shake), c.y};
+
+  {
+    Vector2 axle{cc.x + R + 6, cc.y + 18};
+    DrawRectangle(static_cast<int>(cc.x + R - 2), static_cast<int>(axle.y) - 3, 10, 6, pal::ink);
+    DrawRectangle(static_cast<int>(cc.x + R - 2), static_cast<int>(axle.y) - 2, 9, 4, pal::grey);
+    float a = crank_;
+    Vector2 knob{axle.x + std::cos(a) * 11.0f, axle.y + std::sin(a) * 11.0f};
+    DrawLineEx(axle, knob, 4.0f, pal::ink);
+    DrawLineEx(axle, knob, 2.0f, pal::grey_l);
+    DrawCircleV(axle, 4.0f, pal::ink);
+    DrawCircleV(axle, 3.0f, pal::grey);
+    DrawCircleV(knob, 4.0f, pal::ink);
+    DrawCircleV(knob, 3.0f, pal::red);
+    DrawRectangle(static_cast<int>(knob.x) - 1, static_cast<int>(knob.y) - 2, 1, 1, pal::orange);
+  }
+
+  DrawCircleV(cc, R + 5, pal::ink);
+  DrawCircleV(cc, R + 4, pal::grey_d);
+  DrawCircleV({cc.x - 1, cc.y - 1}, R + 2, pal::grey);
+  DrawCircleV(cc, R + 1, pal::ink);
+  DrawCircleV(cc, R, pal::cream);
+  DrawCircleV({cc.x + 2, cc.y + 3}, R - 4, pal::white);
+  DrawCircleV({cc.x, cc.y}, R - 3, pal::cream);
+
+  struct Zone {
+    float a, b;
+    Color c;
+  };
+  const Zone zones[] = {{0, 3.5f, pal::green},
+                        {3.5f, 6.5f, pal::gold},
+                        {6.5f, 10.5f, pal::orange},
+                        {10.5f, 11.0f, pal::red}};
+  for (const auto &z : zones)
+    DrawRing(cc, R - 8, R - 2, ang(z.a), ang(z.b), 24, z.c);
+  DrawRing(cc, R - 9, R - 8, ang(0), ang(11), 48, pal::ink);
+  for (int L = 0; L <= 11; ++L) {
+    float a = ang(static_cast<float>(L)) * kPi / 180.0f;
+    Vector2 p1{cc.x + std::cos(a) * (R - 9), cc.y + std::sin(a) * (R - 9)};
+    Vector2 p2{cc.x + std::cos(a) * (R - 2), cc.y + std::sin(a) * (R - 2)};
+    DrawLineV(p1, p2, pal::ink);
+    std::string s = Str(L);
+    Vector2 tp{cc.x + std::cos(a) * (R - 15), cc.y + std::sin(a) * (R - 15)};
+    Color col = L == 11 ? pal::red : (static_cast<int>(lvl + 0.5f) == L ? pal::ink : pal::mauve);
+    if (L == 11 && (lvl > 9.5f) && (static_cast<int>(time_ * 8) & 1))
+      col = pal::red_d;
+    Text(s, static_cast<int>(tp.x) - TextWidth(s, Fnt::Tiny) / 2, static_cast<int>(tp.y) - 2,
+         col, Fnt::Tiny);
+  }
+  int mult = eng_.multiplier();
+  std::string ms = "x" + Str(mult);
+  float pop = fx::EaseOutBack(1.0f - multPop_) ;
+  int my = static_cast<int>(cc.y + 16 - (multPop_ > 0 ? (1.0f - pop) * 6.0f : 0.0f));
+  Rectangle win{cc.x - 14, static_cast<float>(my) - 2, 28, 21};
+  PanelInset(win, pal::night);
+  Text(ms, static_cast<int>(cc.x) - TextWidth(ms, Fnt::Huge) / 2, my + 1,
+       mult == 1 ? pal::lime : (mult == 2 ? pal::gold : pal::orange), Fnt::Huge);
+  Text("ALARM", static_cast<int>(cc.x) - TextWidth("ALARM", Fnt::Tiny) / 2,
+       static_cast<int>(cc.y) - 16, pal::mauve, Fnt::Tiny);
+
+  float a = ang(lvl) * kPi / 180.0f;
+  Vector2 tip{cc.x + std::cos(a) * (R - 6), cc.y + std::sin(a) * (R - 6)};
+  Vector2 tail{cc.x - std::cos(a) * 6, cc.y - std::sin(a) * 6};
+  DrawLineEx({tail.x + 1, tail.y + 1}, {tip.x + 1, tip.y + 1}, 3.0f, Fade(pal::ink, 0.4f));
+  DrawLineEx(tail, tip, 3.0f, pal::ink);
+  DrawLineEx(tail, tip, 1.0f, pal::red);
+  DrawCircleV(cc, 4.0f, pal::ink);
+  DrawCircleV(cc, 3.0f, pal::red);
+  DrawRectangle(static_cast<int>(cc.x) - 1, static_cast<int>(cc.y) - 2, 1, 1, pal::orange);
+
+  const bool on = (lvl >= 6.5f && (static_cast<int>(time_ * (2 + lvl)) & 1)) || blowoutT_ > 0;
+  Sprite(on ? spr::BEACON_ON : spr::BEACON, cc.x - 8, cc.y - R - 15);
+}
+
+void GameScene::DrawInfo() {
+  PanelInset(kInfo, pal::night);
+  const int x = static_cast<int>(kInfo.x) + 5;
+  int y = static_cast<int>(kInfo.y) + 4;
+  Text("HEIST #" + Str(eng_.round()), x, y, pal::lilac, Fnt::Tiny);
+  std::string goal = "GOAL " + Str(hh::kWinScore);
+  Text(goal, static_cast<int>(kInfo.x + kInfo.width) - 5 - TextWidth(goal, Fnt::Tiny), y,
+       pal::gold, Fnt::Tiny);
+  y += 9;
+  Rect(x, y, static_cast<int>(kInfo.width) - 10, 1, pal::plum);
+  y += 4;
+
+  const auto &me = eng_.player(Human());
+  const Phase ph = eng_.phase();
+  const bool mine = eng_.actor() == Human();
+  std::string title, body;
+  Color tc = pal::cream;
+  if (hoverCard_ >= 0) {
+    int k = eng_.kindOf(hoverCard_);
+    title = hh::IsHamster(k) ? std::string(spr::HAM_NAME[k]) + "  LOOT " + Str(k + 1)
+                             : spr::SPECIAL_NAME[k - hh::kFreeze];
+    tc = hh::IsHamster(k) ? spr::HAM_COLOR[k][2] : pal::gold_l;
+    body = CardHelp(k);
+  } else if (roundOverlay_) {
+    title = "ROUND OVER";
+  } else if (mine && ph == Phase::Turn) {
+    title = "YOUR MOVE!";
+    tc = pal::gold_l;
+    if (eng_.NextFlipBlowsOut())
+      body = "DANGER! THE NEXT FLIP SETS OFF THE ALARM. STASH NOW OR LOSE IT ALL!";
+    else if (me.crew.empty())
+      body = "FLIP A CARD TO START YOUR CREW.";
+    else
+      body = "FLIP FOR MORE LOOT, OR STASH YOUR CREW TO LOCK IT IN.";
+  } else if (mine && ph == Phase::ForcedFlip) {
+    title = "TRIPLE FLIP! " + Str(eng_.forcedLeft() + 1) + " LEFT";
+    tc = pal::lilac;
+    body = "NO CHOICE... HOLD ON TO YOUR WHISKERS!";
+  } else if (mine && ph == Phase::ChooseSwipe) {
+    title = "SWIPE IT?";
+    tc = pal::orange;
+    body = "CLICK A GLOWING RIVAL TO STEAL THEIR " +
+           std::string(spr::HAM_NAME[eng_.kindOf(eng_.revealed())]) +
+           ", OR KEEP THE ONE YOU FLIPPED.";
+  } else if (mine && ph == Phase::ChooseTarget) {
+    int k = eng_.kindOf(eng_.revealed());
+    title = k == hh::kFreeze ? "FREEZE WHO?" : "TRIPLE FLIP WHO?";
+    tc = pal::sky;
+    body = k == hh::kFreeze ? "CLICK A RIVAL: THEY MUST STASH RIGHT NOW."
+                            : "CLICK A RIVAL: THEY MUST FLIP 3 CARDS IN A ROW.";
+  } else {
+    const auto &a = eng_.player(eng_.actor());
+    title = a.name + (ph == Phase::ForcedFlip ? " FLIPS (FORCED)" : " IS UP");
+    tc = SeatColor(eng_.actor());
+    if (me.state == PState::Stashed)
+      body = "YOUR SACK IS SAFE x" + Str(me.lockedMult) +
+             "... UNLESS SOMEONE SWIPES FROM IT!";
+    else if (me.state == PState::Busted)
+      body = "YOU BUSTED. WATCH THE OTHERS SWEAT.";
+    else
+      body = "WAIT FOR YOUR TURN...";
+  }
+  TextShadow(title, x, y, tc, Fnt::Big, pal::ink);
+  y += 11;
+  TextWrapped(body, x, y, static_cast<int>(kInfo.width) - 10, pal::grey_l, Fnt::Tiny, 2);
+
+  if (me.state == PState::Active && hoverCard_ < 0 && !roundOverlay_) {
+    int ry = static_cast<int>(kInfo.y + kInfo.height) - 22;
+    float risk = eng_.BustChance(Human());
+    bool spare = eng_.HasKind(Human(), hh::kSpare);
+    std::string rs = "BUST RISK " + Str(static_cast<int>(risk * 100 + 0.5f)) + "%";
+    if (spare)
+      rs += " (SPARE!)";
+    Text(rs, x, ry, risk > 0.3f ? pal::orange : pal::grey_l, Fnt::Tiny);
+    int bw = 70;
+    Rect(x, ry + 7, bw, 4, pal::ink);
+    Rect(x + 1, ry + 8, static_cast<int>((bw - 2) * std::min(1.0f, risk)), 2,
+         risk > 0.3f ? pal::red : pal::lime);
+    std::string lv = "CREW " + Str(eng_.CrewLoot(Human())) + " x" + Str(eng_.multiplier());
+    Text(lv, x + 80, ry, pal::gold_l, Fnt::Tiny);
+  }
+
+  Rectangle fastR{kInfo.x + kInfo.width - 40, kInfo.y + kInfo.height - 12, 17, 10};
+  Rectangle muteR{kInfo.x + kInfo.width - 21, kInfo.y + kInfo.height - 12, 17, 10};
+  for (int i = 0; i < 2; ++i) {
+    Rectangle r = i == 0 ? fastR : muteR;
+    bool on = i == 0 ? fast_ : !Muted();
+    bool hv = Hover(r);
+    if (hv)
+      SetWantsHand(true);
+    Rect(static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.width),
+         static_cast<int>(r.height), hv ? pal::mauve : (on ? pal::plum : pal::ink));
+    Rectangle icon = i == 0 ? spr::ICON_FAST : (Muted() ? spr::ICON_MUTE : spr::ICON_SOUND);
+    Sprite(icon, r.x + 4, r.y + 1, on ? pal::gold_l : pal::grey);
+    if (hv && ClickedAnywhere()) {
+      Play(SFX_CLICK);
+      if (i == 0)
+        fast_ = !fast_;
+      else
+        SetMuted(!Muted());
+    }
+  }
+}
+
+std::string GameScene::CardHelp(int k) const {
+  switch (k) {
+  case hh::kFreeze:
+    return "PICK A RIVAL STILL FLIPPING: THEY MUST STASH IMMEDIATELY.";
+  case hh::kTriple:
+    return "PICK A RIVAL: THEY MUST FLIP 3 CARDS IN A ROW. CHAOS!";
+  case hh::kSpare:
+    return "SITS IN YOUR CREW. ABSORBS ONE DUPLICATE SO YOU DON'T BUST.";
+  case hh::kLullaby:
+    return "SHHH... LOWERS THE ALARM BY 2.";
+  default:
+    break;
+  }
+  return "TWO OF THE SAME HAMSTER BUMP INTO EACH OTHER: BUST! 5 COPIES IN THE DECK.";
+}
